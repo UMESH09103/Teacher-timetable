@@ -27,7 +27,8 @@ const categoryStrengthSchema = new mongoose.Schema(
     },
     month: {
       type: String,
-      default: 'September 2026'
+      default: () =>
+        new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
     },
     dateStr: {
       type: String,

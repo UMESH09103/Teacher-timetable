@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -17,266 +17,390 @@ import {
   ChevronLeft,
   ChevronRight,
   Bell,
-  Clock,
   LogOut,
   UserCheck,
-  Sparkles,
-  ShieldCheck,
-  CheckCircle2,
-  Layers,
-  GraduationCap,
   CalendarOff,
   BookMarked,
   Megaphone,
   Utensils,
   Trophy,
   KeyRound,
-  UserCircle
+  UserCircle,
+  Search,
+  X
 } from 'lucide-react';
 
 export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) => {
   const { user, isPrincipal, logout } = useAuth();
-  const { isMarathi } = useLanguage();
+  const { isMarathi, t } = useLanguage();
   const location = useLocation();
 
-  const [timetableMenuOpen, setTimetableMenuOpen] = useState(
-    location.pathname.startsWith('/principal/timetable')
-  );
-  const [attendanceMenuOpen, setAttendanceMenuOpen] = useState(
-    location.pathname.startsWith('/principal/attendance')
-  );
-  const [teacherAttendanceMenuOpen, setTeacherAttendanceMenuOpen] = useState(
-    location.pathname.startsWith('/teacher/attendance') || location.pathname.startsWith('/teacher/category')
+  const [menuSearch, setMenuSearch] = useState('');
+
+  const [openOverride, setOpenOverride] = useState({});
+
+  const isTimetableRoute = location.pathname.startsWith('/principal/timetable');
+  const isAttendanceRoute = location.pathname.startsWith('/principal/attendance');
+  const isTeacherAttendanceRoute =
+    location.pathname.startsWith('/teacher/attendance') ||
+    location.pathname.startsWith('/teacher/category');
+
+  const timetableMenuOpen = openOverride.timetable ?? isTimetableRoute;
+  const attendanceMenuOpen = openOverride.attendance ?? isAttendanceRoute;
+  const teacherAttendanceMenuOpen =
+    openOverride.teacherAttendance ?? isTeacherAttendanceRoute;
+
+  const toggleMenu = (key, current) => {
+    setOpenOverride((prev) => ({ ...prev, [key]: !current }));
+  };
+
+  const principalSections = useMemo(
+    () => [
+      {
+        group: isMarathi ? 'मुख्य आढावा' : 'Overview',
+        items: [
+          {
+            name: isMarathi ? 'डॅशबोर्ड' : 'Dashboard',
+            path: '/principal/dashboard',
+            icon: LayoutDashboard
+          }
+        ]
+      },
+      {
+        group: isMarathi ? 'शैक्षणिक कामकाज' : 'Academics',
+        items: [
+          {
+            name: isMarathi ? 'वेळापत्रक' : 'Timetable',
+            icon: Calendar,
+            isSubmenu: true,
+            isOpen: timetableMenuOpen,
+            toggle: () => toggleMenu('timetable', timetableMenuOpen),
+            subItems: [
+              { name: isMarathi ? 'आजचे वेळापत्रक' : "Today's Timetable", path: '/principal/timetable/today' },
+              { name: isMarathi ? 'वर्गानुसार' : 'Class View', path: '/principal/timetable/class' },
+              { name: isMarathi ? 'तासानुसार' : 'Period View', path: '/principal/timetable/period' },
+              { name: isMarathi ? 'शिक्षकानुसार' : 'Teacher View', path: '/principal/timetable/teacher' },
+              { name: isMarathi ? 'साप्ताहिक' : 'Weekly View', path: '/principal/timetable/weekly' },
+              { name: isMarathi ? 'लाइव्ह शाळा' : 'Live School', path: '/principal/timetable/live', badge: 'LIVE' }
+            ]
+          },
+          {
+            name: isMarathi ? 'विद्यार्थी उपस्थिती' : 'Attendance',
+            icon: UserCheck,
+            isSubmenu: true,
+            isOpen: attendanceMenuOpen,
+            toggle: () => toggleMenu('attendance', attendanceMenuOpen),
+            subItems: [
+              { name: isMarathi ? 'वर्ग उपस्थिती' : 'Class Attendance', path: '/principal/attendance' },
+              { name: isMarathi ? 'प्रवर्ग पटसंख्या' : 'Category Report', path: '/principal/attendance/category-report' },
+              { name: isMarathi ? 'उपस्थिती अहवाल' : 'Attendance Reports', path: '/principal/attendance/reports' }
+            ]
+          },
+          {
+            name: isMarathi ? 'टाचण वही आढावा' : 'Lesson Diary',
+            path: '/principal/lesson-diary',
+            icon: BookMarked
+          }
+        ]
+      },
+      {
+        group: isMarathi ? 'कर्मचारी व नियोजन' : 'Staff & Operations',
+        items: [
+          { name: isMarathi ? 'शिक्षक यादी' : 'Teachers', path: '/principal/teachers', icon: Users },
+          { name: isMarathi ? 'वर्ग व्यवस्थापन' : 'Classes', path: '/principal/classes', icon: School },
+          { name: isMarathi ? 'विषय' : 'Subjects', path: '/principal/subjects', icon: BookOpen },
+          { name: isMarathi ? 'गैरहजेरी नोंदी' : 'Absences', path: '/principal/absences', icon: UserX },
+          { name: isMarathi ? 'रजा अर्ज मंजुरी' : 'Leave Approvals', path: '/principal/leaves', icon: CalendarOff },
+          { name: isMarathi ? 'पर्यायी तास (बदली)' : 'Substitutions', path: '/principal/substitutions', icon: Repeat }
+        ]
+      },
+      {
+        group: isMarathi ? 'उपक्रम व अहवाल' : 'Reports & Schemes',
+        items: [
+          { name: isMarathi ? 'परिपत्रके व सूचना' : 'Circulars', path: '/principal/circulars', icon: Megaphone },
+          { name: isMarathi ? 'शालेय पोषण आहार' : 'Mid-Day Meal', path: '/principal/mid-day-meal', icon: Utensils },
+          { name: isMarathi ? 'क्रीडा व समित्या' : 'Sports & Committees', path: '/principal/committees', icon: Trophy },
+          { name: isMarathi ? 'अहवाल' : 'Reports', path: '/principal/reports', icon: BarChart3 }
+        ]
+      },
+      {
+        group: isMarathi ? 'सेटिंग्ज व खाते' : 'Account & Settings',
+        items: [
+          { name: isMarathi ? 'शाळा सेटिंग्ज' : 'School Settings', path: '/principal/settings', icon: Settings },
+          { name: isMarathi ? 'माझी प्रोफाइल' : 'Admin Profile', path: '/principal/profile', icon: UserCircle },
+          { name: isMarathi ? 'पासवर्ड बदला' : 'Change Password', path: '/principal/change-password', icon: KeyRound }
+        ]
+      }
+    ],
+    [isMarathi, timetableMenuOpen, attendanceMenuOpen]
   );
 
-  // Grouped Navigation for Admin / Principal
-  const principalSections = [
-    {
-      group: isMarathi ? 'मुख्य' : 'OVERVIEW',
-      items: [
-        { name: isMarathi ? 'डॅशबोर्ड' : 'Dashboard', path: '/principal/dashboard', icon: LayoutDashboard }
-      ]
-    },
-    {
-      group: isMarathi ? 'वेळापत्रक व नियोजन' : 'ACADEMICS & SCHEDULE',
-      items: [
-        {
-          name: isMarathi ? 'वेळापत्रक' : 'Timetable',
-          icon: Calendar,
-          isSubmenu: true,
-          isOpen: timetableMenuOpen,
-          toggle: () => setTimetableMenuOpen(!timetableMenuOpen),
-          subItems: [
-            { name: isMarathi ? 'आजचे वेळापत्रक' : "Today's Timetable", path: '/principal/timetable/today' },
-            { name: isMarathi ? 'वर्गानुसार वेळापत्रक' : 'Class View', path: '/principal/timetable/class' },
-            { name: isMarathi ? 'तासानुसार वेळापत्रक' : 'Period View', path: '/principal/timetable/period' },
-            { name: isMarathi ? 'शिक्षकानुसार वेळापत्रक' : 'Teacher View', path: '/principal/timetable/teacher' },
-            { name: isMarathi ? 'साप्ताहिक वेळापत्रक' : 'Weekly Timetable', path: '/principal/timetable/weekly' },
-            { name: isMarathi ? 'लाइव्ह शाळा' : 'Live School', path: '/principal/timetable/live', badge: 'LIVE' }
-          ]
-        },
-        {
-          name: isMarathi ? 'विद्यार्थी उपस्थिती' : 'Attendance',
-          icon: UserCheck,
-          isSubmenu: true,
-          isOpen: attendanceMenuOpen,
-          toggle: () => setAttendanceMenuOpen(!attendanceMenuOpen),
-          subItems: [
-            { name: isMarathi ? 'वर्ग उपस्थिती' : 'Class Attendance', path: '/principal/attendance' },
-            { name: isMarathi ? 'प्रवर्ग अहवाल' : 'Category Report', path: '/principal/attendance/category-report' },
-            { name: isMarathi ? 'उपस्थिती अहवाल' : 'Attendance Reports', path: '/principal/attendance/reports' }
-          ]
-        }
-      ]
-    },
-    {
-      group: isMarathi ? 'व्यवस्थापन व कर्मचारी' : 'STAFF & OPERATIONS',
-      items: [
-        { name: isMarathi ? 'शिक्षक यादी' : 'Teachers', path: '/principal/teachers', icon: Users },
-        { name: isMarathi ? 'वर्ग व्यवस्थापन' : 'Classes', path: '/principal/classes', icon: School },
-        { name: isMarathi ? 'विषय' : 'Subjects', path: '/principal/subjects', icon: BookOpen },
-        { name: isMarathi ? 'गैरहजेरी नोंदी' : 'Absences', path: '/principal/absences', icon: UserX },
-        { name: isMarathi ? 'रजा अर्ज मंजुरी' : 'Leave Approvals', path: '/principal/leaves', icon: CalendarOff },
-        { name: isMarathi ? 'पर्यायी तास (बदली)' : 'Substitutions', path: '/principal/substitutions', icon: Repeat },
-        { name: isMarathi ? 'टाचण वही आढावा' : 'Lesson Diary', path: '/principal/lesson-diary', icon: BookMarked },
-        { name: isMarathi ? 'परिपत्रके व सूचना' : 'Circulars', path: '/principal/circulars', icon: Megaphone }
-      ]
-    },
-    {
-      group: isMarathi ? 'प्रणाली व अहवाल' : 'SYSTEM & REPORTS',
-      items: [
-        { name: isMarathi ? 'शालेय पोषण आहार' : 'Mid-Day Meal', path: '/principal/mid-day-meal', icon: Utensils },
-        { name: isMarathi ? 'क्रीडा व समित्या' : 'Sports & Committees', path: '/principal/committees', icon: Trophy },
-        { name: isMarathi ? 'अहवाल' : 'Reports', path: '/principal/reports', icon: BarChart3 },
-        { name: isMarathi ? 'शाळा सेटिंग्ज' : 'School Settings', path: '/principal/settings', icon: Settings },
-        { name: isMarathi ? 'माझी प्रोफाइल' : 'Admin Profile', path: '/principal/profile', icon: UserCircle },
-        { name: isMarathi ? 'पासवर्ड बदला' : 'Change Password', path: '/principal/change-password', icon: KeyRound }
-      ]
-    }
-  ];
+  const teacherSections = useMemo(
+    () => [
+      {
+        group: isMarathi ? 'मुख्य आढावा' : 'Overview',
+        items: [
+          {
+            name: isMarathi ? 'डॅशबोर्ड' : 'Dashboard',
+            path: '/teacher/dashboard',
+            icon: LayoutDashboard
+          }
+        ]
+      },
+      {
+        group: isMarathi ? 'माझे कामकाज' : 'Teaching & Schedule',
+        items: [
+          { name: isMarathi ? 'माझे वेळापत्रक' : 'My Timetable', path: '/teacher/timetable', icon: Calendar },
+          { name: isMarathi ? 'पर्यायी तास' : 'Substitutions', path: '/teacher/substitutions', icon: Repeat },
+          { name: isMarathi ? 'टाचण वही व गृहपाठ' : 'Lesson Diary', path: '/teacher/lesson-diary', icon: BookMarked },
+          { name: isMarathi ? 'रजा अर्ज' : 'Leave Requests', path: '/teacher/leaves', icon: CalendarOff }
+        ]
+      },
+      {
+        group: isMarathi ? 'विद्यार्थी उपस्थिती' : 'Attendance & Strength',
+        items: [
+          {
+            name: isMarathi ? 'उपस्थिती व्यवस्थापन' : 'Class Attendance',
+            icon: UserCheck,
+            isSubmenu: true,
+            isOpen: teacherAttendanceMenuOpen,
+            toggle: () => toggleMenu('teacherAttendance', teacherAttendanceMenuOpen),
+            subItems: [
+              {
+                name: isMarathi ? 'उपस्थिती नोंदवा' : 'Mark Attendance',
+                path: '/teacher/attendance/mark',
+                badge: isMarathi ? 'दैनंदिन' : 'Daily'
+              },
+              { name: isMarathi ? 'उपस्थिती इतिहास' : 'Attendance History', path: '/teacher/attendance/history' },
+              { name: isMarathi ? 'प्रवर्गनिहाय पटसंख्या' : 'Category Strength', path: '/teacher/category-strength' }
+            ]
+          }
+        ]
+      },
+      {
+        group: isMarathi ? 'संवाद व खाते' : 'Updates & Account',
+        items: [
+          { name: isMarathi ? 'क्रीडा व समित्या' : 'Sports & Committees', path: '/teacher/committees', icon: Trophy },
+          { name: isMarathi ? 'परिपत्रके व सूचना' : 'Circulars', path: '/teacher/circulars', icon: Megaphone },
+          { name: isMarathi ? 'सूचना' : 'Notifications', path: '/teacher/notifications', icon: Bell },
+          { name: isMarathi ? 'पासवर्ड बदला' : 'Change Password', path: '/teacher/change-password', icon: KeyRound }
+        ]
+      }
+    ],
+    [isMarathi, teacherAttendanceMenuOpen]
+  );
 
-  // Grouped Navigation for Teacher
-  const teacherSections = [
-    {
-      group: isMarathi ? 'मुख्य' : 'OVERVIEW',
-      items: [
-        { name: isMarathi ? 'डॅशबोर्ड' : 'Dashboard', path: '/teacher/dashboard', icon: LayoutDashboard }
-      ]
-    },
-    {
-      group: isMarathi ? 'माझे कामकाज' : 'SCHEDULE & RELIEF',
-      items: [
-        { name: isMarathi ? 'माझे वेळापत्रक' : 'My Timetable', path: '/teacher/timetable', icon: Calendar },
-        { name: isMarathi ? 'पर्यायी तास' : 'Substitutions', path: '/teacher/substitutions', icon: Repeat },
-        { name: isMarathi ? 'टाचण वही व गृहपाठ' : 'Lesson Diary', path: '/teacher/lesson-diary', icon: BookMarked },
-        { name: isMarathi ? 'रजा अर्ज' : 'Leave Requests', path: '/teacher/leaves', icon: CalendarOff }
-      ]
-    },
-    {
-      group: isMarathi ? 'विद्यार्थी उपस्थिती' : 'STUDENT ATTENDANCE',
-      items: [
-        {
-          name: isMarathi ? 'उपस्थिती व्यवस्थापन' : 'Class Attendance',
-          icon: UserCheck,
-          isSubmenu: true,
-          isOpen: teacherAttendanceMenuOpen,
-          toggle: () => setTeacherAttendanceMenuOpen(!teacherAttendanceMenuOpen),
-          subItems: [
-            { name: isMarathi ? 'उपस्थिती नोंदवा' : 'Mark Attendance', path: '/teacher/attendance/mark', badge: isMarathi ? 'दैनंदिन' : 'Daily' },
-            { name: isMarathi ? 'उपस्थिती इतिहास' : 'Attendance History', path: '/teacher/attendance/history' },
-            { name: isMarathi ? 'प्रवर्गनिहाय संख्या' : 'Category Strength', path: '/teacher/category-strength' }
-          ]
-        }
-      ]
-    },
-    {
-      group: isMarathi ? 'संदेश व सूचना' : 'ALERTS & UPDATES',
-      items: [
-        { name: isMarathi ? 'क्रीडा व समित्या' : 'Sports & Committees', path: '/teacher/committees', icon: Trophy },
-        { name: isMarathi ? 'परिपत्रके व सूचना' : 'Circulars', path: '/teacher/circulars', icon: Megaphone },
-        { name: isMarathi ? 'सूचना' : 'Notifications', path: '/teacher/notifications', icon: Bell },
-        { name: isMarathi ? 'पासवर्ड बदला' : 'Change Password', path: '/teacher/change-password', icon: KeyRound }
-      ]
-    }
-  ];
+  const rawSections = isPrincipal ? principalSections : teacherSections;
 
-  const sections = isPrincipal ? principalSections : teacherSections;
+  // Filter sections cleanly when user types in quick search
+  const sections = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    if (!q || isCollapsed) return rawSections;
+
+    return rawSections
+      .map((sec) => {
+        const items = sec.items
+          .map((item) => {
+            if (item.isSubmenu) {
+              const matchingSubs = item.subItems.filter((sub) =>
+                sub.name.toLowerCase().includes(q)
+              );
+              if (item.name.toLowerCase().includes(q)) return item;
+              if (matchingSubs.length > 0) {
+                return { ...item, subItems: matchingSubs, isOpen: true };
+              }
+              return null;
+            }
+            return item.name.toLowerCase().includes(q) ? item : null;
+          })
+          .filter(Boolean);
+
+        return items.length > 0 ? { ...sec, items } : null;
+      })
+      .filter(Boolean);
+  }, [rawSections, menuSearch, isCollapsed]);
+
+  const closeMobile = () => {
+    if (setIsMobileOpen) setIsMobileOpen(false);
+  };
+
+  const roleLabel = isPrincipal
+    ? isMarathi
+      ? 'प्रशासकीय कक्ष'
+      : 'Admin Console'
+    : isMarathi
+      ? 'शिक्षक पोर्टल'
+      : 'Faculty Portal';
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-r border-slate-200/80 dark:border-slate-800/80 select-none shadow-sm">
+    <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 select-none">
       {/* Brand Header */}
-      <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 bg-gradient-to-b from-white to-slate-50/50 dark:from-slate-900 dark:to-slate-900/50">
-        <div className="flex items-center gap-3 overflow-hidden">
-          <div className="relative">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-50 to-brand-100/60 dark:from-slate-800 dark:to-slate-800/80 border border-brand-200/60 dark:border-slate-700/60 p-1 flex items-center justify-center shrink-0 shadow-sm transition-transform duration-200 hover:scale-105">
-              <img
-                src="/school-logo.png"
-                alt="K.V.N. Naik Sanstha Logo"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900" />
+      <div className="h-16 px-3.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div className={`flex items-center gap-2.5 min-w-0 ${isCollapsed ? 'mx-auto' : ''}`}>
+          <div className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 p-1 flex items-center justify-center shrink-0">
+            <img
+              src="/school-logo.png"
+              alt="Vidyamandir Rajapur"
+              className="w-full h-full object-contain"
+            />
           </div>
 
           {!isCollapsed && (
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-xs text-slate-900 dark:text-white tracking-tight truncate">
-                  {isMarathi ? 'विद्यामंदिर राजापूर' : 'Vidyamandir Rajapur'}
-                </span>
+            <div className="min-w-0 leading-tight">
+              <div className="font-extrabold text-[13px] text-slate-900 dark:text-white tracking-tight truncate">
+                {isMarathi ? 'विद्यामंदिर राजापूर' : 'Vidyamandir Rajapur'}
               </div>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-md ${
-                  isPrincipal
-                    ? 'bg-amber-100/80 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                    : 'bg-brand-100/80 text-brand-800 dark:bg-brand-950/60 dark:text-brand-300'
-                }`}>
-                  {isPrincipal
-                    ? (isMarathi ? 'प्रशासकीय कक्ष' : 'ADMIN CONSOLE')
-                    : (isMarathi ? 'शिक्षक पोर्टल' : 'FACULTY PORTAL')}
-                </span>
+              <div className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 truncate mt-0.5">
+                {roleLabel}
               </div>
             </div>
           )}
         </div>
 
-        {/* Collapse Toggle Button */}
+        {/* Desktop collapse button */}
         <button
+          type="button"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="hidden lg:flex p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200/60 dark:hover:border-slate-700/60 transition-all shadow-sm"
-          title={isCollapsed ? (isMarathi ? 'विस्तार करा' : 'Expand sidebar') : (isMarathi ? 'संक्षिप्त करा' : 'Collapse sidebar')}
+          className={`hidden lg:flex items-center justify-center w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
+            isCollapsed ? 'absolute -right-3.5 top-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm' : ''
+          }`}
+          title={
+            isCollapsed
+              ? t('विस्तार करा', 'Expand sidebar')
+              : t('संक्षिप्त करा', 'Collapse sidebar')
+          }
           aria-label="Toggle sidebar width"
         >
-          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          {isCollapsed ? (
+            <ChevronRight className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronLeft className="w-4 h-4" />
+          )}
+        </button>
+
+        {/* Mobile close button */}
+        <button
+          type="button"
+          onClick={closeMobile}
+          className="lg:hidden flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+          aria-label="Close menu"
+        >
+          <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Navigation Groups */}
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 dark:[&::-webkit-scrollbar-thumb]:bg-slate-800">
-        {sections.map((section, secIdx) => (
-          <div key={secIdx} className="space-y-1">
-            {/* Section Header */}
-            {!isCollapsed ? (
-              <div className="px-3 pt-2 pb-1 text-[10px] font-black uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                {section.group}
-              </div>
-            ) : (
-              <div className="w-6 h-[1px] bg-slate-200 dark:bg-slate-800 mx-auto my-2" />
+      {/* Quick Menu Search */}
+      {!isCollapsed && (
+        <div className="px-3 pt-3 pb-1 shrink-0">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={menuSearch}
+              onChange={(e) => setMenuSearch(e.target.value)}
+              placeholder={t('मेनू शोधा...', 'Search menu...')}
+              className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all"
+            />
+            {menuSearch && (
+              <button
+                type="button"
+                onClick={() => setMenuSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                aria-label="Clear search"
+              >
+                <X className="w-3 h-3" />
+              </button>
             )}
+          </div>
+        </div>
+      )}
 
-            {/* Section Items */}
-            <div className="space-y-1">
+      {/* Navigation Sections */}
+      <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 dark:[&::-webkit-scrollbar-thumb]:bg-slate-800">
+        {sections.length === 0 ? (
+          <div className="px-3 py-6 text-center text-xs text-slate-400">
+            {t('कोणताही मेनू आढळला नाही', 'No matching menu items')}
+          </div>
+        ) : (
+          sections.map((section) => (
+            <div key={section.group} className="space-y-0.5">
+              {!isCollapsed ? (
+                <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  {section.group}
+                </div>
+              ) : (
+                <div className="w-6 h-px bg-slate-200 dark:bg-slate-800 mx-auto my-2" />
+              )}
+
               {section.items.map((item) => {
                 if (item.isSubmenu) {
-                  const isAnySubActive = item.subItems.some((sub) => location.pathname === sub.path);
+                  const isAnySubActive = item.subItems.some(
+                    (sub) => location.pathname === sub.path
+                  );
                   return (
-                    <div key={item.name} className="space-y-1">
+                    <div key={item.name} className="space-y-0.5">
                       <button
-                        onClick={item.toggle}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 group ${
-                          isAnySubActive
-                            ? 'bg-brand-50/90 dark:bg-brand-950/40 text-brand-600 dark:text-brand-300 shadow-sm border border-brand-200/50 dark:border-brand-900/40'
-                            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
-                        }`}
+                        type="button"
+                        onClick={() => {
+                          if (isCollapsed) {
+                            setIsCollapsed(false);
+                            if (!item.isOpen) item.toggle();
+                          } else {
+                            item.toggle();
+                          }
+                        }}
                         title={isCollapsed ? item.name : undefined}
+                        className={`w-full flex items-center ${
+                          isCollapsed ? 'justify-center px-2' : 'justify-between px-2.5'
+                        } py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                          isAnySubActive
+                            ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/40 font-semibold'
+                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                        }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <item.icon className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
-                            isAnySubActive ? 'text-brand-600 dark:text-brand-400' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-200'
-                          }`} />
+                          <item.icon
+                            className={`w-[18px] h-[18px] shrink-0 ${
+                              isAnySubActive
+                                ? 'text-indigo-600 dark:text-indigo-400'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          />
                           {!isCollapsed && <span className="truncate">{item.name}</span>}
                         </div>
                         {!isCollapsed && (
                           <ChevronDown
-                            className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
-                              item.isOpen ? 'rotate-180 text-brand-600 dark:text-brand-400' : ''
+                            className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
+                              item.isOpen ? 'rotate-180 text-indigo-600 dark:text-indigo-400' : ''
                             }`}
                           />
                         )}
                       </button>
 
-                      {(!isCollapsed && item.isOpen) && (
-                        <div className="relative pl-7 pr-1 py-1 space-y-1 before:absolute before:left-5 before:top-2 before:bottom-2 before:w-[2px] before:bg-slate-200 dark:before:bg-slate-800">
+                      {!isCollapsed && item.isOpen && (
+                        <div className="ml-4 pl-3 border-l border-slate-200 dark:border-slate-800 space-y-0.5 py-0.5">
                           {item.subItems.map((sub) => (
                             <NavLink
                               key={sub.path}
                               to={sub.path}
-                              onClick={() => setIsMobileOpen && setIsMobileOpen(false)}
+                              onClick={closeMobile}
                               className={({ isActive }) =>
-                                `relative flex items-center justify-between px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
+                                `flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-colors ${
                                   isActive
-                                    ? 'bg-brand-600 text-white shadow-sm font-bold shadow-brand-500/20'
-                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                                    ? 'bg-indigo-600 text-white font-semibold shadow-xs'
+                                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/70'
                                 }`
                               }
                             >
                               <span className="truncate">{sub.name}</span>
                               {sub.badge && (
-                                <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full shadow-sm ${
-                                  sub.badge === 'LIVE'
-                                    ? 'bg-rose-500 text-white animate-pulse'
-                                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                }`}>
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+                                    sub.badge === 'LIVE'
+                                      ? 'bg-rose-500 text-white'
+                                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                  }`}
+                                >
                                   {sub.badge}
                                 </span>
                               )}
@@ -292,21 +416,27 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
                   <NavLink
                     key={item.path}
                     to={item.path}
-                    onClick={() => setIsMobileOpen && setIsMobileOpen(false)}
+                    onClick={closeMobile}
+                    title={isCollapsed ? item.name : undefined}
                     className={({ isActive }) =>
-                      `relative flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-200 group ${
+                      `relative flex items-center ${
+                        isCollapsed ? 'justify-center px-2' : 'gap-2.5 px-2.5'
+                      } py-2 rounded-lg text-[13px] transition-colors ${
                         isActive
-                          ? 'bg-gradient-to-r from-brand-600 to-indigo-600 dark:from-brand-600 dark:to-indigo-500 text-white shadow-md shadow-brand-500/25 font-bold'
-                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100 hover:translate-x-0.5'
+                          ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-semibold before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r before:bg-indigo-600 dark:before:bg-indigo-400'
+                          : 'text-slate-700 dark:text-slate-300 font-medium hover:bg-slate-100 dark:hover:bg-slate-800/70'
                       }`
                     }
-                    title={isCollapsed ? item.name : undefined}
                   >
                     {({ isActive }) => (
                       <>
-                        <item.icon className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
-                          isActive ? 'text-white' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-700 dark:group-hover:text-slate-200'
-                        }`} />
+                        <item.icon
+                          className={`w-[18px] h-[18px] shrink-0 ${
+                            isActive
+                              ? 'text-indigo-600 dark:text-indigo-400'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        />
                         {!isCollapsed && <span className="truncate">{item.name}</span>}
                       </>
                     )}
@@ -314,52 +444,59 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
                 );
               })}
             </div>
-          </div>
-        ))}
-      </div>
+          ))
+        )}
+      </nav>
 
-      {/* User Footer Profile Strip */}
-      <div className="p-3 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/50">
-        <div
-          className={`flex items-center ${
-            isCollapsed ? 'justify-center' : 'justify-between'
-          } p-2 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 shadow-xs`}
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="relative shrink-0">
-              <UserAvatar user={user} size="sm" />
-              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 animate-pulse" />
-            </div>
-
-            {!isCollapsed && (
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                  {user?.name || 'User'}
-                </p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-                    {isMarathi ? 'सक्रिय' : 'Online'}
-                  </span>
-                  <span className="text-[10px] text-slate-400 capitalize truncate">
-                    • {user?.role || 'Staff'}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {!isCollapsed && (
+      {/* Footer User Strip */}
+      <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
+        {isCollapsed ? (
+          <div className="flex flex-col items-center gap-2">
+            <UserAvatar user={user} size="sm" />
             <button
+              type="button"
               onClick={logout}
-              className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all"
-              title={isMarathi ? 'लॉगआउट करा' : 'Sign out'}
+              className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+              title={t('लॉगआउट करा', 'Sign out')}
               aria-label="Logout"
             >
               <LogOut className="w-4 h-4" />
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative shrink-0">
+                <UserAvatar user={user} size="sm" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-800" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                  {user?.name || 'User'}
+                </p>
+                <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate capitalize">
+                  {user?.role === 'principal'
+                    ? isMarathi
+                      ? 'मुख्याध्यापक'
+                      : 'Principal'
+                    : isMarathi
+                      ? 'शिक्षक'
+                      : 'Teacher'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={logout}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors shrink-0"
+              title={t('लॉगआउट करा', 'Sign out')}
+              aria-label="Logout"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -379,10 +516,10 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
       {isMobileOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            onClick={() => setIsMobileOpen(false)}
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
+            onClick={closeMobile}
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs transition-opacity"
           />
-          <div className="relative w-72 max-w-[80vw] h-full shadow-2xl z-10 animate-in slide-in-from-left duration-200">
+          <div className="relative w-72 max-w-[82vw] h-full shadow-2xl z-10">
             {sidebarContent}
           </div>
         </div>
@@ -390,4 +527,3 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
     </>
   );
 };
-

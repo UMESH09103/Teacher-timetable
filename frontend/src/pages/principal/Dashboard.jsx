@@ -12,7 +12,13 @@ import { Drawer } from '../../components/ui/Drawer';
 import { CandidateCard } from '../../components/substitutions/CandidateCard';
 import { ConfirmAssignModal } from '../../components/substitutions/ConfirmAssignModal';
 import { CardSkeleton, TableSkeleton } from '../../components/ui/Skeleton';
-import { PERIOD_TIMINGS, DAY_NAMES_MARATHI, getLiveBellPeriodInfo } from '../../constants';
+import {
+  PERIOD_TIMINGS,
+  DAY_NAMES_MARATHI,
+  getLiveBellPeriodInfo,
+  getTodayDateStr,
+  getNextMondayDateStr
+} from '../../constants';
 import {
   Users,
   School,
@@ -522,9 +528,9 @@ export const Dashboard = () => {
             {/* Quick Date Switcher Buttons */}
             <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
               <button
-                onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+                onClick={() => setSelectedDate(getTodayDateStr())}
                 className={`px-2.5 py-1 rounded-xl transition-all ${
-                  selectedDate === new Date().toISOString().split('T')[0]
+                  selectedDate === getTodayDateStr()
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}
@@ -532,14 +538,9 @@ export const Dashboard = () => {
                 आज
               </button>
               <button
-                onClick={() => {
-                  const d = new Date();
-                  const daysUntilMon = (1 + 7 - d.getDay()) % 7 || 7;
-                  d.setDate(d.getDate() + daysUntilMon);
-                  setSelectedDate(d.toISOString().split('T')[0]);
-                }}
+                onClick={() => setSelectedDate(getNextMondayDateStr())}
                 className={`px-2.5 py-1 rounded-xl transition-all ${
-                  selectedDate === '2026-09-07'
+                  selectedDate === getNextMondayDateStr()
                     ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                 }`}

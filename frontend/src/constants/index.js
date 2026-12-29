@@ -88,12 +88,49 @@ export const PERIOD_TIMINGS = getSavedPeriodTimings();
 export const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const DAY_NAMES_MARATHI = {
+  Sunday: 'रविवार',
   Monday: 'सोमवार',
   Tuesday: 'मंगळवार',
   Wednesday: 'बुधवार',
   Thursday: 'गुरूवार',
   Friday: 'शुक्रवार',
   Saturday: 'शनिवार'
+};
+
+export const ACADEMIC_MONTHS = [
+  { value: 'June 2026', mr: 'जून २०२६', en: 'June 2026' },
+  { value: 'July 2026', mr: 'जुलै २०२६', en: 'July 2026' },
+  { value: 'August 2026', mr: 'ऑगस्ट २०२६', en: 'August 2026' },
+  { value: 'September 2026', mr: 'सप्टेंबर २०२६', en: 'September 2026' },
+  { value: 'October 2026', mr: 'ऑक्टोबर २०२६', en: 'October 2026' },
+  { value: 'November 2026', mr: 'नोव्हेंबर २०२६', en: 'November 2026' },
+  { value: 'December 2026', mr: 'डिसेंबर २०२६', en: 'December 2026' },
+  { value: 'January 2027', mr: 'जानेवारी २०२७', en: 'January 2027' },
+  { value: 'February 2027', mr: 'फेब्रुवारी २०२७', en: 'February 2027' },
+  { value: 'March 2027', mr: 'मार्च २०२७', en: 'March 2027' },
+  { value: 'April 2027', mr: 'एप्रिल २०२७', en: 'April 2027' },
+  { value: 'May 2027', mr: 'मे २०२७', en: 'May 2027' }
+];
+
+export const formatLocalDateStr = (dateObj = new Date()) => {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const getTodayDateStr = () => formatLocalDateStr(new Date());
+
+export const getNextMondayDateStr = (baseDateStr = getTodayDateStr()) => {
+  const d = new Date(`${baseDateStr}T00:00:00`);
+  const daysUntilMon = (1 + 7 - d.getDay()) % 7 || 7;
+  d.setDate(d.getDate() + daysUntilMon);
+  return formatLocalDateStr(d);
+};
+
+export const getCurrentMonthLabel = () => {
+  const label = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  return ACADEMIC_MONTHS.some((m) => m.value === label) ? label : ACADEMIC_MONTHS[0].value;
 };
 
 export const ROLES = {

@@ -3,6 +3,9 @@ import { Class } from '../models/Class.js';
 import { Teacher } from '../models/Teacher.js';
 import { sortClassesAsc } from '../utils/sortUtils.js';
 
+const getCurrentMonthLabel = () =>
+  new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
 // Helper to sanitize & sum category inputs
 const sanitizeCategories = (categories = {}) => {
   const mainCats = ['sc', 'st', 'ntvj', 'sbc', 'obc', 'open'];
@@ -31,7 +34,7 @@ const sanitizeCategories = (categories = {}) => {
 export const getMyCategoryStrength = async (req, res, next) => {
   try {
     const teacherId = req.user.teacherId?._id || req.user.teacherId || req.user._id;
-    const targetMonth = req.query.month || 'September 2026';
+    const targetMonth = req.query.month || getCurrentMonthLabel();
     const requestedClassId = req.query.classId;
 
     // Find class where this teacher is assigned as classTeacher
@@ -92,7 +95,7 @@ export const getMyCategoryStrength = async (req, res, next) => {
 export const updateMyCategoryStrength = async (req, res, next) => {
   try {
     const teacherId = req.user.teacherId?._id || req.user.teacherId || req.user._id;
-    const { classId, categories, month = 'September 2026', academicYear = '2026-2027' } = req.body;
+    const { classId, categories, month = getCurrentMonthLabel(), academicYear = '2026-2027' } = req.body;
 
     if (!classId) {
       return res.status(400).json({ success: false, message: 'Class ID is required' });
@@ -142,7 +145,7 @@ export const updateMyCategoryStrength = async (req, res, next) => {
  */
 export const getAllCategoryStrength = async (req, res, next) => {
   try {
-    const month = req.query.month || 'September 2026';
+    const month = req.query.month || getCurrentMonthLabel();
     const rawClasses = await Class.find({ isActive: true })
       .populate('classTeacher', 'name employeeId phone')
       .collation({ locale: 'en', numericOrdering: true })
@@ -229,7 +232,7 @@ export const getAllCategoryStrength = async (req, res, next) => {
  */
 export const updateAdminCategoryStrength = async (req, res, next) => {
   try {
-    const { classId, categories, month = 'September 2026', academicYear = '2026-2027' } = req.body;
+    const { classId, categories, month = getCurrentMonthLabel(), academicYear = '2026-2027' } = req.body;
     if (!classId) {
       return res.status(400).json({ success: false, message: 'Class ID is required' });
     }

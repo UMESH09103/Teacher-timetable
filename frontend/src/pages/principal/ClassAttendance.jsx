@@ -1,283 +1,248 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { Badge } from '../../components/ui/Badge';
 import { Modal } from '../../components/ui/Modal';
-import { TableSkeleton } from '../../components/ui/Skeleton';
+import { CardSkeleton, TableSkeleton } from '../../components/ui/Skeleton';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { UserAvatar } from '../../components/common/UserAvatar';
+import { shareOnWhatsApp, exportRowsToExcel, printReportPdf } from '../../utils/shareUtils';
+import { sortClassesAsc } from '../../utils/sortUtils';
 import {
   Users,
-  Calendar,
   CheckCircle2,
   Clock,
   School,
   UserCheck,
   TrendingUp,
-  Filter,
   Eye,
   RefreshCw,
   Phone,
-  AlertCircle,
-  Sparkles,
   Search,
-  Check,
   UserX,
   FileSpreadsheet,
   GraduationCap,
   Download,
   Printer,
   FileText,
-  ChevronDown
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Share2,
+  Check
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import api from '../../services/api';
-import { sortClassesAsc } from '../../utils/sortUtils';
+
+const STANDARDS = ['all', '5', '6', '7', '8', '9', '10'];
+
+const formatRoom = (room, isMarathi) => {
+  if (!room) return isMarathi ? 'नियमित वर्गखोली' : 'Standard Class';
+  const clean = String(room).trim();
+  return /^room\s*/i.test(clean) ? clean : `Room ${clean}`;
+};
+
+const getRateColors = (pct) => {
+  if (pct >= 90) {
+    return {
+      text: 'text-emerald-600 dark:text-emerald-400',
+      bar: 'bg-emerald-500',
+      chip: 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70'
+    };
+  }
+  if (pct >= 75) {
+    return {
+      text: 'text-blue-600 dark:text-blue-400',
+      bar: 'bg-blue-500',
+      chip: 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/70'
+    };
+  }
+  return {
+    text: 'text-amber-600 dark:text-amber-400',
+    bar: 'bg-amber-500',
+    chip: 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70'
+  };
+};
 
 export const ClassAttendance = () => {
   const { error, success } = useToast();
-  const { isMarathi } = useLanguage();
+  const { isMarathi, t } = useLanguage();
 
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const yesterdayStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }, []);
+
+  const [selectedDate, setSelectedDate] = useState(todayStr);
   const [standardFilter, setStandardFilter] = useState('all');
   const [divisionFilter, setDivisionFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'submitted' | 'pending'
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
   const [searchQuery, setSearchQuery] = useState('');
   const [isDownloadMenuOpen, setIsDownloadMenuOpen] = useState(false);
-
-  // Room display helper to prevent "Room Room 101"
-  const formatRoom = (room) => {
-    if (!room) return isMarathi ? 'नियमित वर्गखोली' : 'Standard Class';
-    const clean = String(room).trim();
-    if (/^room\s*/i.test(clean)) {
-      return clean;
-    }
-    return `Room ${clean}`;
-  };
 
   const [isLoading, setIsLoading] = useState(true);
   const [metrics, setMetrics] = useState(null);
   const [classSummary, setClassSummary] = useState([]);
   const [inspectClass, setInspectClass] = useState(null);
-
-  const fetchSummary = async () => {
-    try {
-      setIsLoading(true);
-      const params = { date: selectedDate };
-      if (standardFilter !== 'all') params.standard = standardFilter;
-      if (divisionFilter !== 'all') params.division = divisionFilter;
-
-      const res = await api.get('/attendance/class-summary', { params });
-      if (res.data.success) {
-        setMetrics(res.data.metrics);
-        setClassSummary(sortClassesAsc(res.data.data));
-      }
-    } catch (err) {
-      console.error(err);
-      error(isMarathi ? 'उपस्थिती माहिती लोड करण्यात अयशस्वी' : 'Failed to load class attendance breakdown');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
-    fetchSummary();
-  }, [selectedDate, standardFilter, divisionFilter]);
+    let cancelled = false;
+    const params = { date: selectedDate };
+    if (standardFilter !== 'all') params.standard = standardFilter;
+    if (divisionFilter !== 'all') params.division = divisionFilter;
 
-  // Quick date presets
-  const handleSetDate = (preset) => {
-    const today = new Date();
-    if (preset === 'today') {
-      setSelectedDate(today.toISOString().slice(0, 10));
-    } else if (preset === 'yesterday') {
-      const yesterday = new Date(today);
-      yesterday.setDate(today.getDate() - 1);
-      setSelectedDate(yesterday.toISOString().slice(0, 10));
-    }
-  };
-
-  const isToday = selectedDate === new Date().toISOString().slice(0, 10);
-
-  // Filtered classes by search
-  const filteredSummary = classSummary.filter((cls) => {
-    if (!searchQuery.trim()) return true;
-    const query = searchQuery.toLowerCase();
-    return (
-      cls.displayName?.toLowerCase().includes(query) ||
-      cls.classTeacher?.name?.toLowerCase().includes(query) ||
-      cls.roomNumber?.toLowerCase().includes(query)
-    );
-  });
-
-  // Export Entire School Class Attendance to Excel (.xlsx)
-  const handleExportExcel = () => {
-    try {
-      if (!classSummary || classSummary.length === 0) {
-        error(isMarathi ? 'डाउनलोड करण्यासाठी उपस्थिती माहिती उपलब्ध नाही' : 'No attendance data available to download');
-        return;
-      }
-
-      const rows = [];
-
-      // 1. Institutional Letterhead Header
-      rows.push(['क्रांतिवीर वसंतराव नारायणराव नाईक शिक्षण प्रसारक संस्था, नाशिक संचलित']);
-      rows.push(['माध्यमिक व उच्च माध्यमिक विद्यामंदिर, राजापूर ता.येवला जि.नाशिक']);
-      rows.push([`वर्गनिहाय दैनिक विद्यार्थी उपस्थिती अहवाल • दिनांक: ${selectedDate}`]);
-      rows.push([]);
-
-      // 2. Metrics Summary Box
-      if (metrics) {
-        rows.push(['--- दैनिक उपस्थिती गोषवारा (ATTENDANCE SUMMARY) ---']);
-        rows.push([
-          `एकूण पटसंख्या: ${metrics.totalEnrolled}`,
-          `एकूण उपस्थित विद्यार्थी: ${metrics.totalPresent}`,
-          `एकूण गैरहजर विद्यार्थी: ${metrics.totalAbsent}`,
-          `सरासरी उपस्थिती टक्केवारी: ${metrics.overallPercentage}%`,
-          `हजेरी भरलेले वर्ग: ${metrics.submittedClasses} / ${metrics.totalClasses}`
-        ]);
-        rows.push([
-          `मुले उपस्थिती: ${metrics.boysPresent || 0} / ${metrics.totalBoysEnrolled || 0}`,
-          `मुली उपस्थिती: ${metrics.girlsPresent || 0} / ${metrics.totalGirlsEnrolled || 0}`,
-          `प्रलंबित वर्ग: ${metrics.pendingClasses || 0}`
-        ]);
-        rows.push([]);
-      }
-
-      // 3. Table Headers
-      rows.push([
-        'अ.क्र.',
-        'वर्ग व तुकडी (Class)',
-        'वर्गखोली (Room)',
-        'वर्गशिक्षक (Class Teacher)',
-        'हजेरी स्थिती (Status)',
-        'मुले हजर (Boys Pres.)',
-        'मुले एकूण (Boys Tot.)',
-        'मुली हजर (Girls Pres.)',
-        'मुली एकूण (Girls Tot.)',
-        'एकूण हजर (Total Pres.)',
-        'एकूण गैरहजर (Absent)',
-        'एकूण पटसंख्या (Total Enrolled)',
-        'उपस्थिती % (Attendance %)',
-        'नोंदणी वेळ (Time)',
-        'विशेष शेरा (Remarks)'
-      ]);
-
-      // 4. Data Rows
-      filteredSummary.forEach((cls, idx) => {
-        const statusText = cls.isSubmitted
-          ? isMarathi ? 'नोंद झाली (Submitted)' : 'Submitted'
-          : isMarathi ? 'प्रलंबित (Pending)' : 'Pending';
-
-        const submittedTime = cls.submittedAt
-          ? new Date(cls.submittedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          : '-';
-
-        rows.push([
-          idx + 1,
-          cls.displayName || `${cls.className}-${cls.division}`,
-          formatRoom(cls.roomNumber),
-          cls.classTeacher?.name || 'Class Teacher',
-          statusText,
-          cls.isSubmitted ? cls.boysPresent : 0,
-          cls.totalBoys || 0,
-          cls.isSubmitted ? cls.girlsPresent : 0,
-          cls.totalGirls || 0,
-          cls.isSubmitted ? cls.totalPresent : 0,
-          cls.isSubmitted ? cls.totalAbsent : 0,
-          cls.totalStudents || 0,
-          cls.isSubmitted ? `${cls.percentage}%` : '0%',
-          submittedTime,
-          cls.remarks || '-'
-        ]);
+    api
+      .get('/attendance/class-summary', { params })
+      .then((res) => {
+        if (cancelled || !res.data.success) return;
+        setMetrics(res.data.metrics);
+        setClassSummary(sortClassesAsc(res.data.data));
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error(err);
+          error(t('उपस्थिती माहिती लोड करण्यात अयशस्वी', 'Failed to load class attendance breakdown'));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
       });
 
-      // 5. Total Row
-      if (metrics) {
-        rows.push([
-          'शाळा एकूण (Total)',
-          `${filteredSummary.length} वर्ग`,
-          '-',
-          '-',
-          `${metrics.submittedClasses}/${metrics.totalClasses} भरले`,
-          metrics.boysPresent || 0,
-          metrics.totalBoysEnrolled || 0,
-          metrics.girlsPresent || 0,
-          metrics.totalGirlsEnrolled || 0,
-          metrics.totalPresent || 0,
-          metrics.totalAbsent || 0,
-          metrics.totalEnrolled || 0,
-          `${metrics.overallPercentage}%`,
-          '-',
-          '-'
-        ]);
-      }
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDate, standardFilter, divisionFilter, refreshTick, error, t]);
 
-      // 6. Build Sheet and Workbook
-      const ws = XLSX.utils.aoa_to_sheet(rows);
-
-      // Auto column widths
-      ws['!cols'] = [
-        { wch: 8 },  // Sr. No.
-        { wch: 20 }, // Class
-        { wch: 14 }, // Room
-        { wch: 24 }, // Teacher
-        { wch: 18 }, // Status
-        { wch: 14 }, // Boys Pres
-        { wch: 14 }, // Boys Tot
-        { wch: 14 }, // Girls Pres
-        { wch: 14 }, // Girls Tot
-        { wch: 16 }, // Total Pres
-        { wch: 14 }, // Absent
-        { wch: 18 }, // Enrolled
-        { wch: 18 }, // Attendance %
-        { wch: 16 }, // Time
-        { wch: 25 }  // Remarks
-      ];
-
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Class Attendance');
-
-      const fileName = `Class_Attendance_${selectedDate}.xlsx`;
-      XLSX.writeFile(wb, fileName);
-      success(isMarathi ? `हजेरी एक्सेल फाईल यशस्वीरित्या डाउनलोड झाली (${fileName})` : `Attendance Excel downloaded (${fileName})`);
-    } catch (err) {
-      console.error('Excel Export Error:', err);
-      error(isMarathi ? 'एक्सेल फाईल तयार करताना त्रुटी आली' : 'Failed to export attendance Excel file');
-    }
+  const handleTriggerRefresh = () => {
+    setIsLoading(true);
+    setRefreshTick((n) => n + 1);
   };
 
-  // Export Class Attendance to CSV (.csv)
+  const handleDateChange = (nextDate) => {
+    if (!nextDate || nextDate === selectedDate) return;
+    setIsLoading(true);
+    setSelectedDate(nextDate);
+  };
+
+  const filteredSummary = useMemo(() => {
+    return classSummary.filter((cls) => {
+      if (statusFilter === 'submitted' && !cls.isSubmitted) return false;
+      if (statusFilter === 'pending' && cls.isSubmitted) return false;
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
+        cls.displayName?.toLowerCase().includes(q) ||
+        cls.classTeacher?.name?.toLowerCase().includes(q) ||
+        cls.roomNumber?.toLowerCase().includes(q)
+      );
+    });
+  }, [classSummary, statusFilter, searchQuery]);
+
+  const submittedCount = classSummary.filter((c) => c.isSubmitted).length;
+  const pendingCount = classSummary.length - submittedCount;
+
+  const boysPresentTotal = metrics?.totalBoysPresent ?? metrics?.boysPresent ?? 0;
+  const girlsPresentTotal = metrics?.totalGirlsPresent ?? metrics?.girlsPresent ?? 0;
+  const boysAbsentTotal = metrics?.totalBoysAbsent ?? 0;
+  const girlsAbsentTotal = metrics?.totalGirlsAbsent ?? 0;
+
+  const handleExportExcel = () => {
+    if (!filteredSummary.length) {
+      error(t('डाउनलोड करण्यासाठी उपस्थिती माहिती उपलब्ध नाही', 'No attendance data available to export'));
+      return;
+    }
+
+    const rows = [
+      ['क्रांतिवीर वसंतराव नारायणराव नाईक शिक्षण प्रसारक संस्था, नाशिक संचलित'],
+      ['माध्यमिक व उच्च माध्यमिक विद्यामंदिर, राजापूर ता.येवला जि.नाशिक'],
+      [`वर्गनिहाय दैनिक विद्यार्थी उपस्थिती अहवाल • दिनांक: ${selectedDate}`],
+      []
+    ];
+
+    if (metrics) {
+      rows.push([
+        `एकूण पटसंख्या: ${metrics.totalEnrolled}`,
+        `एकूण हजर: ${metrics.totalPresent}`,
+        `एकूण गैरहजर: ${metrics.totalAbsent}`,
+        `सरासरी उपस्थिती: ${metrics.overallPercentage}%`,
+        `नोंदवलेले वर्ग: ${metrics.submittedClasses}/${metrics.totalClasses}`
+      ]);
+      rows.push([]);
+    }
+
+    rows.push([
+      'अ.क्र.',
+      'वर्ग व तुकडी',
+      'वर्गखोली',
+      'वर्गशिक्षक',
+      'स्थिती',
+      'मुले हजर',
+      'मुले एकूण',
+      'मुली हजर',
+      'मुली एकूण',
+      'एकूण हजर',
+      'एकूण गैरहजर',
+      'एकूण पटसंख्या',
+      'उपस्थिती %',
+      'शेरा'
+    ]);
+
+    filteredSummary.forEach((cls, idx) => {
+      rows.push([
+        idx + 1,
+        cls.displayName || `${cls.className}-${cls.division}`,
+        formatRoom(cls.roomNumber, isMarathi),
+        cls.classTeacher?.name || '-',
+        cls.isSubmitted ? 'Submitted' : 'Pending',
+        cls.isSubmitted ? cls.boysPresent : 0,
+        cls.totalBoys || 0,
+        cls.isSubmitted ? cls.girlsPresent : 0,
+        cls.totalGirls || 0,
+        cls.isSubmitted ? cls.totalPresent : 0,
+        cls.isSubmitted ? cls.totalAbsent : 0,
+        cls.totalStudents || 0,
+        cls.isSubmitted ? `${cls.percentage}%` : '0%',
+        cls.remarks || '-'
+      ]);
+    });
+
+    exportRowsToExcel(rows, `Class_Attendance_${selectedDate}.xlsx`, 'Class Attendance');
+    success(t('एक्सेल फाईल डाउनलोड झाली.', 'Attendance Excel downloaded.'));
+  };
+
   const handleExportCSV = () => {
-    try {
-      if (!classSummary || classSummary.length === 0) {
-        error(isMarathi ? 'माहिती उपलब्ध नाही' : 'No data to export');
-        return;
-      }
+    if (!filteredSummary.length) {
+      error(t('माहिती उपलब्ध नाही', 'No data to export'));
+      return;
+    }
 
-      const headers = [
-        'Sr No',
-        'Class',
-        'Room',
-        'Class Teacher',
-        'Status',
-        'Boys Present',
-        'Boys Total',
-        'Girls Present',
-        'Girls Total',
-        'Total Present',
-        'Total Absent',
-        'Total Enrolled',
-        'Attendance %',
-        'Remarks'
-      ];
+    const headers = [
+      'Sr No',
+      'Class',
+      'Room',
+      'Class Teacher',
+      'Status',
+      'Boys Present',
+      'Boys Total',
+      'Girls Present',
+      'Girls Total',
+      'Total Present',
+      'Total Absent',
+      'Total Enrolled',
+      'Attendance %',
+      'Remarks'
+    ];
+    const csvRows = [headers.join(',')];
 
-      const csvRows = [headers.join(',')];
-
-      filteredSummary.forEach((cls, idx) => {
-        const row = [
+    filteredSummary.forEach((cls, idx) => {
+      csvRows.push(
+        [
           idx + 1,
-          `"${cls.displayName || cls.className + '-' + cls.division}"`,
-          `"${formatRoom(cls.roomNumber)}"`,
+          `"${cls.displayName || `${cls.className}-${cls.division}`}"`,
+          `"${formatRoom(cls.roomNumber, isMarathi)}"`,
           `"${cls.classTeacher?.name || ''}"`,
           cls.isSubmitted ? 'Submitted' : 'Pending',
           cls.isSubmitted ? cls.boysPresent : 0,
@@ -289,250 +254,181 @@ export const ClassAttendance = () => {
           cls.totalStudents || 0,
           `"${cls.isSubmitted ? cls.percentage : 0}%"`,
           `"${cls.remarks || ''}"`
-        ];
-        csvRows.push(row.join(','));
-      });
+        ].join(',')
+      );
+    });
 
-      // UTF-8 BOM so Marathi characters render properly in Excel
-      const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `Class_Attendance_${selectedDate}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      success(isMarathi ? 'हजेरी CSV फाईल डाउनलोड झाली' : 'Attendance CSV downloaded successfully');
-    } catch (err) {
-      console.error(err);
-      error('Failed to export CSV');
-    }
+    const blob = new Blob([`\uFEFF${csvRows.join('\n')}`], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Class_Attendance_${selectedDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    success(t('CSV फाईल डाउनलोड झाली.', 'Attendance CSV downloaded.'));
   };
 
-  // Print Report View
-  const handlePrintReport = () => {
-    window.print();
-  };
-
-  // Export Single Class Attendance Sheet (.xlsx)
   const handleExportSingleClass = (cls) => {
     if (!cls) return;
-    try {
-      const rows = [
-        ['क्रांतिवीर वसंतराव नारायणराव नाईक शिक्षण प्रसारक संस्था, नाशिक संचलित'],
-        ['माध्यमिक व उच्च माध्यमिक विद्यामंदिर, राजापूर ता.येवला जि.नाशिक'],
-        [`वर्ग उपस्थिती अहवाल • वर्ग: ${cls.displayName} • दिनांक: ${selectedDate}`],
-        [],
-        ['वर्गशिक्षक (Class Teacher):', cls.classTeacher?.name || '-'],
-        ['वर्गखोली (Room):', formatRoom(cls.roomNumber)],
-        ['उपस्थिती टक्केवारी (Attendance %):', `${cls.percentage}%`],
-        [],
-        ['तपशील (Category)', 'हजर (Present)', 'एकूण (Total)', 'गैरहजर (Absent)'],
-        ['मुले (Boys)', cls.boysPresent, cls.totalBoys, cls.boysAbsent],
-        ['मुली (Girls)', cls.girlsPresent, cls.totalGirls, cls.girlsAbsent],
-        ['एकूण विद्यार्थी (Total)', cls.totalPresent, cls.totalStudents, cls.totalAbsent],
-        [],
-        ['नोंद / विशेष शेरा (Remarks):', cls.remarks || 'काही नाही (None)']
-      ];
+    const rows = [
+      ['क्रांतिवीर वसंतराव नारायणराव नाईक शिक्षण प्रसारक संस्था, नाशिक संचलित'],
+      ['माध्यमिक व उच्च माध्यमिक विद्यामंदिर, राजापूर ता.येवला जि.नाशिक'],
+      [`वर्ग उपस्थिती अहवाल • वर्ग: ${cls.displayName} • दिनांक: ${selectedDate}`],
+      [],
+      ['वर्गशिक्षक:', cls.classTeacher?.name || '-'],
+      ['वर्गखोली:', formatRoom(cls.roomNumber, isMarathi)],
+      ['उपस्थिती टक्केवारी:', `${cls.percentage}%`],
+      [],
+      ['प्रकार', 'हजर', 'एकूण', 'गैरहजर'],
+      ['मुले (Boys)', cls.boysPresent, cls.totalBoys, cls.boysAbsent],
+      ['मुली (Girls)', cls.girlsPresent, cls.totalGirls, cls.girlsAbsent],
+      ['एकूण विद्यार्थी', cls.totalPresent, cls.totalStudents, cls.totalAbsent],
+      [],
+      ['शेरा:', cls.remarks || 'काही नाही']
+    ];
+    exportRowsToExcel(rows, `Attendance_${cls.className}_${cls.division}_${selectedDate}.xlsx`, `${cls.className}-${cls.division}`);
+    success(t('वर्गाचे हजेरी पत्रक डाउनलोड झाले.', 'Class attendance sheet downloaded.'));
+  };
 
-      const ws = XLSX.utils.aoa_to_sheet(rows);
-      ws['!cols'] = [{ wch: 25 }, { wch: 20 }, { wch: 20 }, { wch: 20 }];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, `${cls.className}-${cls.division}`);
-      XLSX.writeFile(wb, `Attendance_${cls.className}_${cls.division}_${selectedDate}.xlsx`);
-      success(isMarathi ? 'वर्गाचे हजेरी पत्रक डाउनलोड झाले' : 'Class attendance sheet downloaded');
-    } catch (err) {
-      console.error(err);
-      error('Failed to export single class attendance');
-    }
+  const handleShareWhatsAppSummary = () => {
+    if (!metrics) return;
+    const pendingNames = classSummary
+      .filter((c) => !c.isSubmitted)
+      .map((c) => c.displayName || `${c.className}-${c.division}`)
+      .join(', ');
+
+    shareOnWhatsApp(
+      `📊 *दैनिक विद्यार्थी उपस्थिती अहवाल (${selectedDate})*\n` +
+        `एकूण पटसंख्या: ${metrics.totalEnrolled}\n` +
+        `उपस्थित: ${metrics.totalPresent} (${metrics.overallPercentage}%)\n` +
+        `मुले: ${boysPresentTotal}/${metrics.totalBoysEnrolled || 0} | मुली: ${girlsPresentTotal}/${metrics.totalGirlsEnrolled || 0}\n` +
+        `गैरहजर: ${metrics.totalAbsent}\n` +
+        `हजेरी पूर्ण वर्ग: ${metrics.submittedClasses}/${metrics.totalClasses}` +
+        (pendingNames ? `\nप्रलंबित वर्ग: ${pendingNames}` : '\n✅ सर्व वर्गांची हजेरी पूर्ण झाली आहे.')
+    );
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
-      {/* Hero Command Center & Filter Strip */}
-      <div className="p-6 rounded-3xl bg-gradient-to-br from-white via-white to-brand-50/20 dark:from-slate-900 dark:via-slate-900 dark:to-brand-950/20 border border-slate-200/80 dark:border-slate-800 shadow-subtle flex flex-col xl:flex-row items-start xl:items-center justify-between gap-5">
-        <div className="space-y-1.5 max-w-xl">
+    <div className="space-y-5 animate-in fade-in duration-200">
+      {/* 1. CLEAN HEADER BAR */}
+      <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white border border-slate-800 shadow-lg flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
+        <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-brand-100/80 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 border border-brand-200/60 dark:border-brand-900/60">
-              <UserCheck className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
-              {isMarathi ? 'विद्यार्थी उपस्थिती कक्ष' : 'STUDENT ATTENDANCE CENTER'}
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/10 border border-white/15 text-indigo-200">
+              <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
+              {t('विद्यार्थी उपस्थिती कक्ष', 'STUDENT ATTENDANCE')}
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-900/60">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {isMarathi ? 'थेट अहवाल' : 'Live Sync'}
-            </span>
+            <span className="text-[11px] font-mono text-indigo-200/90">{selectedDate}</span>
           </div>
-
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            {isMarathi ? 'वर्गनिहाय दैनिक विद्यार्थी उपस्थिती' : 'Class-wise Student Daily Attendance'}
+          <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+            {t('वर्गनिहाय दैनिक विद्यार्थी उपस्थिती', 'Class-wise Student Attendance')}
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            {isMarathi
-              ? 'शाळेतील सर्व इयत्ता (५ वी ते १० वी) व तुकड्यांची दैनिक हजेरी, मुले-मुलींची पटसंख्या व उपस्थिती टक्केवारी.'
-              : 'School-wide daily attendance monitoring for Standards 5th to 10th with boys, girls, and submission status.'}
+          <p className="text-xs text-slate-300">
+            {t(
+              'इयत्ता ५ वी ते १० वी सर्व वर्गांची हजेरी सोप्या कार्ड किंवा तक्ता स्वरूपात पहा.',
+              'Monitor daily attendance for Standards 5th–10th in an easy card or table view.'
+            )}
           </p>
         </div>
 
-        {/* Date & Filter Controls Card */}
-        <div className="flex flex-wrap items-center gap-2.5 p-2 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 shadow-xs w-full xl:w-auto">
-          {/* Quick Date Buttons */}
-          <div className="flex items-center p-0.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs">
+        {/* Date & Actions */}
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="flex items-center p-1 rounded-xl bg-white/10 border border-white/15 text-xs">
             <button
               type="button"
-              onClick={() => handleSetDate('today')}
+              onClick={() => handleDateChange(todayStr)}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                isToday
-                  ? 'bg-brand-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                selectedDate === todayStr ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-200 hover:bg-white/10'
               }`}
             >
-              {isMarathi ? 'आज (Today)' : 'Today'}
+              {t('आज', 'Today')}
             </button>
             <button
               type="button"
-              onClick={() => handleSetDate('yesterday')}
+              onClick={() => handleDateChange(yesterdayStr)}
               className={`px-3 py-1.5 rounded-lg font-bold transition-all ${
-                !isToday
-                  ? 'bg-brand-600 text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                selectedDate === yesterdayStr ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-200 hover:bg-white/10'
               }`}
             >
-              {isMarathi ? 'काल (Yesterday)' : 'Yesterday'}
+              {t('काल', 'Yesterday')}
             </button>
           </div>
 
-          {/* Date Picker Input */}
-          <div className="relative">
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all cursor-pointer"
-            />
-          </div>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(e) => handleDateChange(e.target.value)}
+            aria-label="Attendance date"
+            className="px-3 py-1.5 text-xs rounded-xl bg-white/10 border border-white/15 text-white font-semibold [color-scheme:dark]"
+          />
 
-          {/* Standard Dropdown */}
-          <select
-            value={standardFilter}
-            onChange={(e) => setStandardFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500/20"
-          >
-            <option value="all">{isMarathi ? 'सर्व इयत्ता (All Std)' : 'All Standards'}</option>
-            <option value="5">५ वी (5th Std)</option>
-            <option value="6">६ वी (6th Std)</option>
-            <option value="7">७ वी (7th Std)</option>
-            <option value="8">८ वी (8th Std)</option>
-            <option value="9">९ वी (9th Std)</option>
-            <option value="10">१० वी (10th Std)</option>
-          </select>
-
-          {/* Division Dropdown */}
-          <select
-            value={divisionFilter}
-            onChange={(e) => setDivisionFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-brand-500/20"
-          >
-            <option value="all">{isMarathi ? 'सर्व तुकड्या (All Div)' : 'All Divisions'}</option>
-            <option value="A">अ (Div A)</option>
-            <option value="B">ब (Div B)</option>
-          </select>
-
-          {/* Refresh Button */}
           <button
             type="button"
-            onClick={fetchSummary}
-            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-white dark:hover:bg-slate-900 border border-slate-200 dark:border-slate-700 transition-all"
-            title={isMarathi ? 'माहिती रिफ्रेश करा' : 'Refresh Data'}
+            onClick={handleTriggerRefresh}
+            className="p-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-all"
+            title={t('रिफ्रेश करा', 'Refresh')}
           >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-brand-600' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
 
-          {/* Download Dropdown */}
+          <Button
+            variant="success"
+            size="sm"
+            leftIcon={<Share2 className="w-3.5 h-3.5" />}
+            onClick={handleShareWhatsAppSummary}
+          >
+            WhatsApp
+          </Button>
+
           <div className="relative">
             <button
               type="button"
               onClick={() => setIsDownloadMenuOpen((prev) => !prev)}
-              className="px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
-              title={isMarathi ? 'हजेरी अहवाल डाउनलोड करा' : 'Download Attendance Report'}
+              className="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{isMarathi ? 'हजेरी डाउनलोड' : 'Download'}</span>
-              <ChevronDown className={`w-3 h-3 transition-transform ${isDownloadMenuOpen ? 'rotate-180' : ''}`} />
+              <span>{t('डाउनलोड', 'Export')}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isDownloadMenuOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {isDownloadMenuOpen && (
               <>
-                <div
-                  className="fixed inset-0 z-20"
-                  onClick={() => setIsDownloadMenuOpen(false)}
-                />
-                <div className="absolute right-0 top-full mt-2 w-60 p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-30 animate-in fade-in zoom-in-95 duration-150">
-                  <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                    {isMarathi ? 'डाउनलोड पर्याय निवडा' : 'Export Options'}
-                  </div>
-
+                <div className="fixed inset-0 z-20" onClick={() => setIsDownloadMenuOpen(false)} />
+                <div className="absolute right-0 top-full mt-2 w-56 p-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-30">
                   <button
                     type="button"
                     onClick={() => {
                       setIsDownloadMenuOpen(false);
                       handleExportExcel();
                     }}
-                    className="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 transition-colors group"
+                    className="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
-                    <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <FileSpreadsheet className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="block font-bold text-slate-900 dark:text-white">
-                        Excel Spreadsheet (.xlsx)
-                      </span>
-                      <span className="text-[10px] text-slate-400 block mt-0.5">
-                        {isMarathi ? 'संपूर्ण शाळा वर्गवार अहवाल' : 'Complete school class breakdown'}
-                      </span>
-                    </div>
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                    Excel (.xlsx)
                   </button>
-
                   <button
                     type="button"
                     onClick={() => {
                       setIsDownloadMenuOpen(false);
                       handleExportCSV();
                     }}
-                    className="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 transition-colors group"
+                    className="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
-                    <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <FileText className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="block font-bold text-slate-900 dark:text-white">
-                        CSV Document (.csv)
-                      </span>
-                      <span className="text-[10px] text-slate-400 block mt-0.5">
-                        {isMarathi ? 'सुलभ डेटा फॉरमॅट' : 'Plain comma separated values'}
-                      </span>
-                    </div>
+                    <FileText className="w-4 h-4 text-blue-600" />
+                    CSV (.csv)
                   </button>
-
                   <button
                     type="button"
                     onClick={() => {
                       setIsDownloadMenuOpen(false);
-                      handlePrintReport();
+                      printReportPdf(`Class_Attendance_${selectedDate}`);
                     }}
-                    className="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-200 transition-colors group"
+                    className="w-full text-left p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2.5 text-xs font-bold text-slate-800 dark:text-slate-100"
                   >
-                    <div className="w-7 h-7 rounded-lg bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <Printer className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <span className="block font-bold text-slate-900 dark:text-white">
-                        Print / Save as PDF
-                      </span>
-                      <span className="text-[10px] text-slate-400 block mt-0.5">
-                        {isMarathi ? 'प्रिंट किंवा पीडीएफ सेव्ह करा' : 'Browser print / save dialog'}
-                      </span>
-                    </div>
+                    <Printer className="w-4 h-4 text-purple-600" />
+                    PDF / Print
                   </button>
                 </div>
               </>
@@ -541,518 +437,529 @@ export const ClassAttendance = () => {
         </div>
       </div>
 
-      {/* KPI Stats Row (5 Rich Glow Cards) */}
+      {/* 2. CLICKABLE KPI SUMMARY STRIP */}
       {metrics && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {/* 1. Total Enrolled */}
-          <div className="relative p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden group hover:border-brand-400 transition-all">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-brand-500/10 rounded-bl-full pointer-events-none transition-transform group-hover:scale-110" />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 dark:text-slate-500">
-                {isMarathi ? 'एकूण पटसंख्या' : 'Total Enrolled'}
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center">
-                <Users className="w-4 h-4" />
-              </div>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 text-[11px] font-bold mb-1">
+              <span>{t('एकूण पटसंख्या', 'Total Enrolled')}</span>
+              <Users className="w-4 h-4 text-brand-500" />
             </div>
-            <div className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {metrics.totalEnrolled}
-            </div>
-            <div className="flex items-center gap-1.5 mt-2 text-[11px] font-bold">
-              <span className="px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-900/60">
-                👦 {metrics.totalBoysEnrolled}
-              </span>
-              <span className="px-2 py-0.5 rounded-md bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200/60 dark:border-pink-900/60">
-                👧 {metrics.totalGirlsEnrolled}
-              </span>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">{metrics.totalEnrolled}</div>
+            <div className="text-[11px] text-slate-500 mt-1">
+              {t('मुले', 'B')}: {metrics.totalBoysEnrolled} • {t('मुली', 'G')}: {metrics.totalGirlsEnrolled}
             </div>
           </div>
 
-          {/* 2. Present Today */}
-          <div className="relative p-5 rounded-3xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-900/50 shadow-xs overflow-hidden group hover:border-emerald-400 transition-all">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-bl-full pointer-events-none transition-transform group-hover:scale-110" />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] uppercase font-black tracking-wider text-emerald-700 dark:text-emerald-400">
-                {isMarathi ? 'आज उपस्थित' : 'Present Today'}
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950/80 text-emerald-600 dark:text-emerald-300 flex items-center justify-center">
-                <CheckCircle2 className="w-4 h-4" />
-              </div>
+          <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-900/60 shadow-xs">
+            <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-300 text-[11px] font-bold mb-1">
+              <span>{t('उपस्थित विद्यार्थी', 'Present')}</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </div>
-            <div className="text-3xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-              {metrics.totalPresent}
-            </div>
-            <div className="flex items-center gap-1.5 mt-2 text-[11px] font-bold">
-              <span className="text-emerald-700/90 dark:text-emerald-300 font-semibold">
-                {isMarathi ? 'मुले:' : 'Boys:'} {metrics.totalBoysPresent} • {isMarathi ? 'मुली:' : 'Girls:'} {metrics.totalGirlsPresent}
-              </span>
+            <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400">{metrics.totalPresent}</div>
+            <div className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-1">
+              {t('मुले', 'B')}: {boysPresentTotal} • {t('मुली', 'G')}: {girlsPresentTotal}
             </div>
           </div>
 
-          {/* 3. Absent Today */}
-          <div className="relative p-5 rounded-3xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/80 dark:border-rose-900/50 shadow-xs overflow-hidden group hover:border-rose-400 transition-all">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-rose-500/10 rounded-bl-full pointer-events-none transition-transform group-hover:scale-110" />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] uppercase font-black tracking-wider text-rose-700 dark:text-rose-400">
-                {isMarathi ? 'आज गैरहजर' : 'Absent Today'}
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-300 flex items-center justify-center">
-                <UserX className="w-4 h-4" />
-              </div>
+          <div className="p-4 rounded-2xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-900/60 shadow-xs">
+            <div className="flex items-center justify-between text-rose-700 dark:text-rose-300 text-[11px] font-bold mb-1">
+              <span>{t('गैरहजर विद्यार्थी', 'Absent')}</span>
+              <UserX className="w-4 h-4 text-rose-600" />
             </div>
-            <div className="text-3xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
-              {metrics.totalAbsent}
-            </div>
-            <div className="flex items-center gap-1.5 mt-2 text-[11px] font-bold">
-              <span className="text-rose-700/90 dark:text-rose-300 font-semibold">
-                {isMarathi ? 'मुले:' : 'Boys:'} {metrics.totalBoysAbsent} • {isMarathi ? 'मुली:' : 'Girls:'} {metrics.totalGirlsAbsent}
-              </span>
+            <div className="text-2xl font-black text-rose-700 dark:text-rose-400">{metrics.totalAbsent}</div>
+            <div className="text-[11px] text-rose-700/80 dark:text-rose-300/80 mt-1">
+              {t('मुले', 'B')}: {boysAbsentTotal} • {t('मुली', 'G')}: {girlsAbsentTotal}
             </div>
           </div>
 
-          {/* 4. Overall Attendance % */}
-          <div className="relative p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden group hover:border-brand-400 transition-all">
-            <div className="absolute top-0 right-0 w-24 h-24 bg-brand-500/10 rounded-bl-full pointer-events-none transition-transform group-hover:scale-110" />
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 dark:text-slate-500">
-                {isMarathi ? 'हजेरी टक्केवारी' : 'Attendance Rate'}
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-brand-50 dark:bg-brand-950/60 text-brand-600 dark:text-brand-400 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4" />
-              </div>
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+            <div className="flex items-center justify-between text-slate-500 text-[11px] font-bold mb-1">
+              <span>{t('उपस्थिती दर', 'Attendance Rate')}</span>
+              <TrendingUp className="w-4 h-4 text-brand-500" />
             </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-3xl font-black text-brand-600 dark:text-brand-400 tracking-tight">
-                {metrics.overallPercentage}%
-              </span>
-            </div>
-            <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden mt-3">
+            <div className="text-2xl font-black text-brand-600 dark:text-brand-400">{metrics.overallPercentage}%</div>
+            <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 mt-2 overflow-hidden">
               <div
-                className="bg-brand-600 h-full rounded-full transition-all duration-500"
+                className="h-full rounded-full bg-brand-600 transition-all duration-500"
                 style={{ width: `${Math.min(100, Math.max(0, metrics.overallPercentage))}%` }}
               />
             </div>
           </div>
 
-          {/* 5. Class Submissions Status */}
-          <div className="relative p-5 rounded-3xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/90 dark:border-slate-700/60 shadow-xs overflow-hidden group hover:border-slate-400 transition-all">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 dark:text-slate-500">
-                {isMarathi ? 'वर्ग स्थिती (Submissions)' : 'Class Submissions'}
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-slate-200/80 dark:bg-slate-700/80 text-slate-700 dark:text-slate-300 flex items-center justify-center">
-                <School className="w-4 h-4" />
-              </div>
+          <button
+            type="button"
+            onClick={() => setStatusFilter(pendingCount > 0 ? 'pending' : 'all')}
+            className="text-left p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-amber-400 shadow-xs transition-all col-span-2 lg:col-span-1"
+          >
+            <div className="flex items-center justify-between text-slate-500 text-[11px] font-bold mb-1">
+              <span>{t('वर्ग स्थिती', 'Submissions')}</span>
+              <School className="w-4 h-4 text-amber-500" />
             </div>
-            <div className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              {metrics.submittedClasses} <span className="text-base text-slate-400 font-bold">/ {metrics.totalClasses}</span>
+            <div className="text-2xl font-black text-slate-900 dark:text-white">
+              {metrics.submittedClasses}
+              <span className="text-sm text-slate-400 font-bold"> / {metrics.totalClasses}</span>
             </div>
-            <div className="mt-2 text-[11px] font-bold">
-              {metrics.pendingClasses > 0 ? (
-                <span className="text-amber-600 dark:text-amber-400 inline-flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  {metrics.pendingClasses} {isMarathi ? 'वर्ग प्रलंबित' : 'Classes Pending'}
+            <div className="text-[11px] font-bold mt-1">
+              {pendingCount > 0 ? (
+                <span className="text-amber-600 dark:text-amber-400">
+                  {pendingCount} {t('प्रलंबित (फिल्टर करा)', 'pending — click to view')}
                 </span>
               ) : (
-                <span className="text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
-                  <Check className="w-3 h-3 text-emerald-600 font-black" />
-                  {isMarathi ? 'सर्व वर्ग पूर्ण' : 'All Classes Submitted'}
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  {t('सर्व वर्ग पूर्ण ✓', 'All submitted ✓')}
                 </span>
               )}
             </div>
-          </div>
+          </button>
         </div>
       )}
 
-      {/* Class Attendance Visual Ribbon (Quick Class Glance in Natural Ascending Order) */}
-      {!isLoading && classSummary.length > 0 && (
-        <div className="p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-brand-500" />
-              {isMarathi ? 'वर्गनिहाय जलद आढावा (५ वी ते १० वी)' : 'Class Quick Status (5th to 10th Standard)'}
-            </span>
-            <span className="text-[11px] text-slate-400 font-semibold">
-              {isMarathi ? 'तपशील पाहण्यासाठी वर्गावर क्लिक करा' : 'Click a class chip to view full details'}
-            </span>
+      {/* 3. INTERACTIVE FILTER & VIEW TOOLBAR */}
+      <Card className="p-4 space-y-3 print:hidden">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Standard Chips */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STANDARDS.map((std) => (
+              <button
+                key={std}
+                type="button"
+                onClick={() => {
+                  setIsLoading(true);
+                  setStandardFilter(std);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                  standardFilter === std
+                    ? 'bg-brand-600 text-white border-brand-600 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {std === 'all' ? t('सर्व इयत्ता', 'All Std') : `${std}${isMarathi ? ' वी' : 'th'}`}
+              </button>
+            ))}
+
+            <select
+              value={divisionFilter}
+              onChange={(e) => {
+                setIsLoading(true);
+                setDivisionFilter(e.target.value);
+              }}
+              aria-label="Filter by division"
+              className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200"
+            >
+              <option value="all">{t('सर्व तुकड्या', 'All Div')}</option>
+              <option value="A">{t('अ (Div A)', 'Div A')}</option>
+              <option value="B">{t('ब (Div B)', 'Div B')}</option>
+            </select>
           </div>
 
-          <div className="flex items-center gap-2.5 overflow-x-auto pb-1 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-200 dark:[&::-webkit-scrollbar-thumb]:bg-slate-800">
-            {classSummary.map((cls) => {
-              const isHigh = cls.percentage >= 90;
-              const isMid = cls.percentage >= 75;
-
-              return (
-                <button
-                  key={cls.classId}
-                  type="button"
-                  onClick={() => cls.isSubmitted && setInspectClass(cls)}
-                  className={`px-3 py-2 rounded-2xl border text-left shrink-0 transition-all duration-150 flex items-center gap-3 ${
-                    cls.isSubmitted
-                      ? isHigh
-                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-900/60 hover:bg-emerald-50 hover:shadow-xs'
-                        : isMid
-                        ? 'bg-blue-50/40 dark:bg-blue-950/20 border-blue-200/80 dark:border-blue-900/60 hover:bg-blue-50 hover:shadow-xs'
-                        : 'bg-amber-50/40 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-900/60 hover:bg-amber-50 hover:shadow-xs'
-                      : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 hover:border-slate-300'
-                  }`}
-                >
-                  <div>
-                    <span className="text-xs font-black text-slate-900 dark:text-white block">
-                      {cls.displayName || `${cls.className}-${cls.division}`}
-                    </span>
-                    <span className="text-[10px] text-slate-400 font-medium block">
-                      {cls.classTeacher?.shortName || cls.classTeacher?.name?.split(' ')[1] || 'Teacher'}
-                    </span>
-                  </div>
-
-                  <div className="text-right">
-                    {cls.isSubmitted ? (
-                      <span
-                        className={`text-xs font-black block leading-tight ${
-                          isHigh
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : isMid
-                            ? 'text-blue-600 dark:text-blue-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {cls.percentage}%
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">
-                        {isMarathi ? 'प्रलंबित' : 'Pending'}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Class Attendance Breakdown Table Card */}
-      {isLoading ? (
-        <TableSkeleton rows={8} cols={9} />
-      ) : (
-        <Card className="p-0 overflow-hidden border border-slate-200/90 dark:border-slate-800 shadow-subtle rounded-3xl">
-          {/* Table Header Bar with Search */}
-          <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/50">
-            <div>
-              <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                <FileSpreadsheet className="w-4 h-4 text-brand-500" />
-                {isMarathi ? 'वर्गनिहाय हजेरी तपशील तक्ता' : 'Class Attendance Breakdown Matrix'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {isMarathi
-                  ? `${selectedDate} रोजीची वर्गवार मुले-मुलींची उपस्थिती माहिती (${filteredSummary.length} वर्ग)`
-                  : `Showing breakdown for ${selectedDate} (${filteredSummary.length} classes)`}
-              </p>
+          {/* Search + View Toggle */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:flex-none sm:w-52">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t('वर्ग किंवा शिक्षक शोधा...', 'Search class or teacher...')}
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
             </div>
 
-            {/* Local Search & Quick Export Button */}
-            <div className="flex items-center gap-2.5 w-full sm:w-auto">
-              <div className="relative w-full sm:w-60">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={isMarathi ? 'वर्ग किंवा शिक्षक शोधा...' : 'Search class or teacher...'}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-brand-500/20"
-                />
-              </div>
-
+            <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
               <button
                 type="button"
-                onClick={handleExportExcel}
-                className="px-3 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all shrink-0"
-                title={isMarathi ? 'एक्सेल फाइल डाउनलोड करा' : 'Export to Excel'}
+                onClick={() => setViewMode('cards')}
+                className={`p-1.5 rounded-lg transition-all ${
+                  viewMode === 'cards'
+                    ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title={t('कार्ड व्ह्यू', 'Cards View')}
               >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Excel</span>
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`p-1.5 rounded-lg transition-all ${
+                  viewMode === 'table'
+                    ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+                title={t('तक्ता व्ह्यू', 'Table View')}
+              >
+                <List className="w-4 h-4" />
               </button>
             </div>
           </div>
+        </div>
 
+        {/* Status Filter Tabs */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          {[
+            { key: 'all', label: t(`सर्व वर्ग (${classSummary.length})`, `All Classes (${classSummary.length})`) },
+            { key: 'submitted', label: t(`नोंद झालेले (${submittedCount})`, `Submitted (${submittedCount})`) },
+            { key: 'pending', label: t(`प्रलंबित (${pendingCount})`, `Pending (${pendingCount})`) }
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusFilter(tab.key)}
+              className={`px-3 py-1 rounded-full font-bold transition-all ${
+                statusFilter === tab.key
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                  : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      {/* 4. MAIN CONTENT: INTERACTIVE CARDS OR TABLE */}
+      {isLoading ? (
+        viewMode === 'cards' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <CardSkeleton key={i} />
+            ))}
+          </div>
+        ) : (
+          <Card className="p-4">
+            <TableSkeleton rows={8} cols={7} />
+          </Card>
+        )
+      ) : filteredSummary.length === 0 ? (
+        <Card className="p-12 text-center space-y-2">
+          <GraduationCap className="w-10 h-10 text-slate-300 mx-auto" />
+          <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+            {t('निवडलेल्या फिल्टरसाठी कोणतेही वर्ग आढळले नाहीत.', 'No classes match your current filters.')}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setStatusFilter('all');
+              setSearchQuery('');
+              setStandardFilter('all');
+              setDivisionFilter('all');
+            }}
+          >
+            {t('फिल्टर साफ करा', 'Reset Filters')}
+          </Button>
+        </Card>
+      ) : viewMode === 'cards' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {filteredSummary.map((cls) => {
+            const rate = getRateColors(cls.percentage || 0);
+            const classLabel = cls.displayName || `${cls.className}-${cls.division}`;
+            return (
+              <div
+                key={cls.classId}
+                onClick={() => cls.isSubmitted && setInspectClass(cls)}
+                className={`p-4 rounded-2xl border bg-white dark:bg-slate-900 shadow-xs transition-all flex flex-col justify-between gap-3 ${
+                  cls.isSubmitted
+                    ? `${rate.chip} cursor-pointer hover:shadow-md hover:-translate-y-0.5`
+                    : 'border-dashed border-amber-300 dark:border-amber-800/70 bg-amber-50/20 dark:bg-amber-950/10'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white leading-tight">
+                      {classLabel}
+                    </h3>
+                    <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      {formatRoom(cls.roomNumber, isMarathi)}
+                    </span>
+                  </div>
+
+                  {cls.isSubmitted ? (
+                    <span className={`text-lg font-black ${rate.text}`}>{cls.percentage}%</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                      <Clock className="w-3 h-3" />
+                      {t('प्रलंबित', 'Pending')}
+                    </span>
+                  )}
+                </div>
+
+                {cls.isSubmitted ? (
+                  <>
+                    <div className="w-full h-2 rounded-full bg-slate-200/70 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${rate.bar} transition-all duration-500`}
+                        style={{ width: `${Math.min(100, Math.max(0, cls.percentage))}%` }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+                      <div className="p-1.5 rounded-lg bg-white/80 dark:bg-slate-800/70">
+                        <span className="block font-black text-emerald-600 dark:text-emerald-400">
+                          {cls.totalPresent}
+                        </span>
+                        <span className="text-[10px] text-slate-500">{t('हजर', 'Present')}</span>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-white/80 dark:bg-slate-800/70">
+                        <span className="block font-black text-rose-600 dark:text-rose-400">
+                          {cls.totalAbsent}
+                        </span>
+                        <span className="text-[10px] text-slate-500">{t('गैरहजर', 'Absent')}</span>
+                      </div>
+                      <div className="p-1.5 rounded-lg bg-white/80 dark:bg-slate-800/70">
+                        <span className="block font-black text-slate-900 dark:text-white">
+                          {cls.totalStudents}
+                        </span>
+                        <span className="text-[10px] text-slate-500">{t('एकूण', 'Total')}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      <span>
+                        👦 {cls.boysPresent}/{cls.totalBoys}
+                      </span>
+                      <span>
+                        👧 {cls.girlsPresent}/{cls.totalGirls}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-amber-700 dark:text-amber-300 py-2">
+                    {t('या वर्गाची हजेरी अद्याप नोंदवलेली नाही.', 'Attendance has not been submitted yet.')}
+                  </p>
+                )}
+
+                <div className="pt-2.5 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <UserAvatar user={cls.classTeacher} name={cls.classTeacher?.name} size="xs" />
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+                      {cls.classTeacher?.shortName || cls.classTeacher?.name || 'Unassigned'}
+                    </span>
+                  </div>
+
+                  {cls.isSubmitted ? (
+                    <span className="text-[11px] font-bold text-brand-600 dark:text-brand-400 flex items-center gap-1 shrink-0">
+                      <Eye className="w-3.5 h-3.5" />
+                      {t('पहा', 'View')}
+                    </span>
+                  ) : (
+                    cls.classTeacher?.phone && (
+                      <a
+                        href={`tel:${cls.classTeacher.phone}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-bold shrink-0"
+                        title={t('शिक्षकांना कॉल करा', 'Call Teacher')}
+                      >
+                        <Phone className="w-3 h-3" />
+                        {t('कॉल', 'Call')}
+                      </a>
+                    )
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <Card className="p-0 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-extrabold uppercase tracking-wider text-[11px]">
-                  <th className="p-4">{isMarathi ? 'वर्ग (Class)' : 'Class & Room'}</th>
-                  <th className="p-4">{isMarathi ? 'वर्गशिक्षक (Class Teacher)' : 'Class Teacher'}</th>
-                  <th className="p-4">{isMarathi ? 'स्थिती (Status)' : 'Status'}</th>
-                  <th className="p-4 text-center">{isMarathi ? 'मुले हजर/एकूण' : 'Boys (Pres/Tot)'}</th>
-                  <th className="p-4 text-center">{isMarathi ? 'मुली हजर/एकूण' : 'Girls (Pres/Tot)'}</th>
-                  <th className="p-4 text-center">{isMarathi ? 'एकूण हजर' : 'Total Present'}</th>
-                  <th className="p-4 text-center">{isMarathi ? 'एकूण गैरहजर' : 'Absent'}</th>
-                  <th className="p-4 text-center">{isMarathi ? 'हजेरी %' : 'Attendance %'}</th>
-                  <th className="p-4 text-right">{isMarathi ? 'तपशील' : 'Details'}</th>
+                <tr className="bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-extrabold uppercase tracking-wider text-[11px]">
+                  <th className="p-3.5">{t('वर्ग', 'Class')}</th>
+                  <th className="p-3.5">{t('वर्गशिक्षक', 'Class Teacher')}</th>
+                  <th className="p-3.5">{t('स्थिती', 'Status')}</th>
+                  <th className="p-3.5 text-center">{t('मुले', 'Boys')}</th>
+                  <th className="p-3.5 text-center">{t('मुली', 'Girls')}</th>
+                  <th className="p-3.5 text-center">{t('हजर / गैरहजर', 'Pres / Abs')}</th>
+                  <th className="p-3.5 text-center">{t('दर %', 'Rate')}</th>
+                  <th className="p-3.5 text-right print:hidden">{t('तपशील', 'Action')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                {filteredSummary.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="p-8 text-center text-slate-400 text-xs">
-                      {isMarathi ? 'कोणतीही माहिती सापडली नाही' : 'No matching class attendance records found.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredSummary.map((cls) => {
-                    const isHigh = cls.percentage >= 90;
-                    const isMid = cls.percentage >= 75;
-
-                    return (
-                      <tr
-                        key={cls.classId}
-                        className="hover:bg-brand-50/20 dark:hover:bg-slate-800/40 transition-colors group"
-                      >
-                        {/* 1. Class & Room */}
-                        <td className="p-4 font-bold text-slate-900 dark:text-white">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-2xl bg-brand-50 dark:bg-brand-950/60 border border-brand-200/60 dark:border-brand-900/60 flex items-center justify-center text-brand-600 dark:text-brand-400 shadow-xs shrink-0">
-                              <GraduationCap className="w-5 h-5" />
-                            </div>
-                            <div className="min-w-0">
-                              <span className="font-extrabold text-sm text-slate-900 dark:text-white block truncate">
-                                {cls.displayName || `${cls.className}-${cls.division}`}
-                              </span>
-                              <span className="text-[11px] text-slate-400 font-mono font-medium block truncate">
-                                {formatRoom(cls.roomNumber)}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 2. Class Teacher with UserAvatar (Male/Female logo) */}
-                        <td className="p-4 font-medium text-slate-700 dark:text-slate-300">
-                          <div className="flex items-center gap-2.5">
-                            <UserAvatar
-                              user={cls.classTeacher}
-                              name={cls.classTeacher?.name}
-                              size="sm"
-                              className="ring-1 ring-slate-200 dark:ring-slate-700"
-                            />
-                            <div className="min-w-0">
-                              <span className="font-bold text-xs text-slate-900 dark:text-white block truncate max-w-[160px]">
-                                {cls.classTeacher?.name || 'Unassigned'}
-                              </span>
-                              {cls.classTeacher?.phone && (
-                                <span className="text-[10px] text-slate-400 block font-mono">
-                                  📞 {cls.classTeacher.phone}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 3. Status */}
-                        <td className="p-4">
-                          {cls.isSubmitted ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100/90 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 font-black" />
-                              {isMarathi ? 'नोंद झाली' : 'Submitted'}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100/90 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                              <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                              {isMarathi ? 'प्रलंबित' : 'Pending'}
-                            </span>
-                          )}
-                        </td>
-
-                        {/* 4. Boys */}
-                        <td className="p-4 text-center">
-                          {cls.isSubmitted ? (
-                            <span className="px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-bold border border-blue-200/60 dark:border-blue-900/60 text-xs">
-                              {cls.boysPresent} / {cls.totalBoys}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 font-mono">- / {cls.totalBoys}</span>
-                          )}
-                        </td>
-
-                        {/* 5. Girls */}
-                        <td className="p-4 text-center">
-                          {cls.isSubmitted ? (
-                            <span className="px-2.5 py-1 rounded-xl bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 font-bold border border-pink-200/60 dark:border-pink-900/60 text-xs">
-                              {cls.girlsPresent} / {cls.totalGirls}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 font-mono">- / {cls.totalGirls}</span>
-                          )}
-                        </td>
-
-                        {/* 6. Total Present */}
-                        <td className="p-4 text-center font-extrabold text-sm text-emerald-600 dark:text-emerald-400">
-                          {cls.isSubmitted ? cls.totalPresent : '-'}
-                        </td>
-
-                        {/* 7. Total Absent */}
-                        <td className="p-4 text-center font-extrabold text-sm text-rose-600 dark:text-rose-400">
-                          {cls.isSubmitted ? cls.totalAbsent : '-'}
-                        </td>
-
-                        {/* 8. Attendance Percentage & Progress Bar */}
-                        <td className="p-4 text-center">
-                          {cls.isSubmitted ? (
-                            <div className="flex flex-col items-center gap-1">
-                              <span
-                                className={`text-xs font-black ${
-                                  isHigh
-                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                    : isMid
-                                    ? 'text-blue-600 dark:text-blue-400'
-                                    : 'text-amber-600 dark:text-amber-400'
-                                }`}
-                              >
-                                {cls.percentage}%
-                              </span>
-                              <div className="w-16 bg-slate-200 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${
-                                    isHigh ? 'bg-emerald-500' : isMid ? 'bg-blue-500' : 'bg-amber-500'
-                                  }`}
-                                  style={{ width: `${Math.min(100, Math.max(0, cls.percentage))}%` }}
-                                />
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 font-mono">-</span>
-                          )}
-                        </td>
-
-                        {/* 9. Details Action */}
-                        <td className="p-4 text-right">
-                          {cls.isSubmitted ? (
-                            <button
-                              type="button"
-                              onClick={() => setInspectClass(cls)}
-                              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-brand-600 hover:text-white dark:hover:bg-brand-600 text-slate-700 dark:text-slate-300 font-bold text-xs transition-all shadow-xs flex items-center gap-1.5 ml-auto"
-                              title={isMarathi ? 'हजेरी तपशील पहा' : 'Inspect Attendance'}
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span className="hidden sm:inline">
-                                {isMarathi ? 'पहा' : 'View'}
-                              </span>
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic">
-                              {isMarathi ? 'अपूर्ण' : 'Pending'}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredSummary.map((cls) => {
+                  const rate = getRateColors(cls.percentage || 0);
+                  return (
+                    <tr
+                      key={cls.classId}
+                      className="hover:bg-brand-50/20 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <td className="p-3.5">
+                        <div className="font-extrabold text-slate-900 dark:text-white">
+                          {cls.displayName || `${cls.className}-${cls.division}`}
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-400">
+                          {formatRoom(cls.roomNumber, isMarathi)}
+                        </div>
+                      </td>
+                      <td className="p-3.5">
+                        <div className="flex items-center gap-2">
+                          <UserAvatar user={cls.classTeacher} name={cls.classTeacher?.name} size="sm" />
+                          <span className="font-bold text-slate-800 dark:text-slate-200 truncate max-w-[150px]">
+                            {cls.classTeacher?.name || 'Unassigned'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="p-3.5">
+                        {cls.isSubmitted ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
+                            <Check className="w-3 h-3" /> {t('पूर्ण', 'Submitted')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                            <Clock className="w-3 h-3" /> {t('प्रलंबित', 'Pending')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3.5 text-center font-semibold text-blue-700 dark:text-blue-300">
+                        {cls.isSubmitted ? `${cls.boysPresent}/${cls.totalBoys}` : `-/${cls.totalBoys}`}
+                      </td>
+                      <td className="p-3.5 text-center font-semibold text-pink-700 dark:text-pink-300">
+                        {cls.isSubmitted ? `${cls.girlsPresent}/${cls.totalGirls}` : `-/${cls.totalGirls}`}
+                      </td>
+                      <td className="p-3.5 text-center font-bold">
+                        {cls.isSubmitted ? (
+                          <>
+                            <span className="text-emerald-600 dark:text-emerald-400">{cls.totalPresent}</span>
+                            <span className="text-slate-400 mx-1">/</span>
+                            <span className="text-rose-600 dark:text-rose-400">{cls.totalAbsent}</span>
+                          </>
+                        ) : (
+                          '-'
+                        )}
+                      </td>
+                      <td className="p-3.5 text-center">
+                        {cls.isSubmitted ? (
+                          <span className={`font-black ${rate.text}`}>{cls.percentage}%</span>
+                        ) : (
+                          '-'
+                        )}
+                      </td>
+                      <td className="p-3.5 text-right print:hidden">
+                        {cls.isSubmitted ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<Eye className="w-3.5 h-3.5" />}
+                            onClick={() => setInspectClass(cls)}
+                          >
+                            {t('पहा', 'View')}
+                          </Button>
+                        ) : cls.classTeacher?.phone ? (
+                          <a
+                            href={`tel:${cls.classTeacher.phone}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 text-white text-xs font-bold"
+                          >
+                            <Phone className="w-3.5 h-3.5" /> {t('कॉल', 'Call')}
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </Card>
       )}
 
-      {/* Modern Attendance Details Modal */}
+      {/* Details Modal */}
       {inspectClass && (
         <Modal
           isOpen={!!inspectClass}
           onClose={() => setInspectClass(null)}
-          title={`${inspectClass.displayName} • ${isMarathi ? 'उपस्थिती संपूर्ण तपशील' : 'Attendance Breakdown'}`}
-          subtitle={`${selectedDate} • ${formatRoom(inspectClass.roomNumber)}`}
+          title={`${inspectClass.displayName} • ${t('उपस्थिती तपशील', 'Attendance Details')}`}
+          subtitle={`${selectedDate} • ${formatRoom(inspectClass.roomNumber, isMarathi)}`}
           maxWidth="max-w-md"
         >
           <div className="space-y-4 text-xs">
-            {/* Teacher Card */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/60 flex items-center gap-3">
-              <UserAvatar
-                user={inspectClass.classTeacher}
-                name={inspectClass.classTeacher?.name}
-                size="md"
-              />
-              <div className="min-w-0">
-                <span className="text-[10px] text-slate-400 font-bold block uppercase">
-                  {isMarathi ? 'वर्गशिक्षक' : 'Class Teacher'}
-                </span>
-                <span className="text-xs font-black text-slate-900 dark:text-white block truncate">
-                  {inspectClass.classTeacher?.name || 'Class Teacher'}
-                </span>
-                {inspectClass.classTeacher?.phone && (
-                  <span className="text-[10px] text-slate-500 font-mono block">
-                    📞 {inspectClass.classTeacher.phone}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <UserAvatar user={inspectClass.classTeacher} name={inspectClass.classTeacher?.name} size="md" />
+                <div className="min-w-0">
+                  <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                    {t('वर्गशिक्षक', 'Class Teacher')}
                   </span>
-                )}
+                  <span className="font-black text-slate-900 dark:text-white block truncate">
+                    {inspectClass.classTeacher?.name || 'Class Teacher'}
+                  </span>
+                  {inspectClass.classTeacher?.phone && (
+                    <span className="text-[10px] text-slate-500 font-mono">{inspectClass.classTeacher.phone}</span>
+                  )}
+                </div>
               </div>
+              {inspectClass.classTeacher?.phone && (
+                <a
+                  href={`tel:${inspectClass.classTeacher.phone}`}
+                  className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                  title="Call teacher"
+                >
+                  <Phone className="w-4 h-4" />
+                </a>
+              )}
             </div>
 
-            {/* Boys & Girls Grid */}
             <div className="grid grid-cols-2 gap-3">
-              {/* Boys Card */}
-              <div className="p-3.5 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/60">
-                <span className="text-[10px] font-black uppercase text-blue-600 dark:text-blue-400 block mb-1">
-                  👦 {isMarathi ? 'मुले उपस्थिती' : 'Boys Attendance'}
+              <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60">
+                <span className="text-[10px] font-black uppercase text-blue-600 block mb-1">
+                  👦 {t('मुले उपस्थिती', 'Boys')}
                 </span>
                 <div className="text-xl font-black text-blue-700 dark:text-blue-300">
-                  {inspectClass.boysPresent} <span className="text-xs font-bold text-slate-400">/ {inspectClass.totalBoys}</span>
+                  {inspectClass.boysPresent}{' '}
+                  <span className="text-xs font-bold text-slate-400">/ {inspectClass.totalBoys}</span>
                 </div>
-                <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold block mt-1">
-                  {isMarathi ? 'गैरहजर मुले:' : 'Absent Boys:'} {inspectClass.boysAbsent}
+                <span className="text-[10px] text-rose-600 font-bold block mt-1">
+                  {t('गैरहजर:', 'Absent:')} {inspectClass.boysAbsent}
                 </span>
               </div>
 
-              {/* Girls Card */}
-              <div className="p-3.5 rounded-2xl bg-pink-50/60 dark:bg-pink-950/30 border border-pink-200/80 dark:border-pink-900/60">
-                <span className="text-[10px] font-black uppercase text-pink-600 dark:text-pink-400 block mb-1">
-                  👧 {isMarathi ? 'मुली उपस्थिती' : 'Girls Attendance'}
+              <div className="p-3.5 rounded-2xl bg-pink-50/70 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-900/60">
+                <span className="text-[10px] font-black uppercase text-pink-600 block mb-1">
+                  👧 {t('मुली उपस्थिती', 'Girls')}
                 </span>
                 <div className="text-xl font-black text-pink-700 dark:text-pink-300">
-                  {inspectClass.girlsPresent} <span className="text-xs font-bold text-slate-400">/ {inspectClass.totalGirls}</span>
+                  {inspectClass.girlsPresent}{' '}
+                  <span className="text-xs font-bold text-slate-400">/ {inspectClass.totalGirls}</span>
                 </div>
-                <span className="text-[10px] text-rose-600 dark:text-rose-400 font-bold block mt-1">
-                  {isMarathi ? 'गैरहजर मुली:' : 'Absent Girls:'} {inspectClass.girlsAbsent}
+                <span className="text-[10px] text-rose-600 font-bold block mt-1">
+                  {t('गैरहजर:', 'Absent:')} {inspectClass.girlsAbsent}
                 </span>
               </div>
             </div>
 
-            {/* Total Ratio Bar */}
-            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
               <div>
-                <span className="text-xs font-black text-slate-900 dark:text-white block">
-                  {isMarathi ? 'एकूण उपस्थिती प्रमाण' : 'Total Attendance Ratio'}
+                <span className="font-black text-slate-900 dark:text-white block">
+                  {t('एकूण उपस्थिती प्रमाण', 'Total Attendance')}
                 </span>
-                <span className="text-[10px] text-slate-400 font-semibold block">
-                  {inspectClass.totalPresent} {isMarathi ? 'हजर पैकी' : 'present out of'} {inspectClass.totalStudents} {isMarathi ? 'विद्यार्थी' : 'students'}
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 block">
-                  {inspectClass.percentage}%
+                <span className="text-[11px] text-slate-500">
+                  {inspectClass.totalPresent} / {inspectClass.totalStudents} {t('विद्यार्थी', 'students')}
                 </span>
               </div>
+              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                {inspectClass.percentage}%
+              </span>
             </div>
 
-            {/* Remarks if any */}
             {inspectClass.remarks && (
-              <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 text-amber-900 dark:text-amber-200">
-                <span className="font-bold text-[10px] uppercase tracking-wider block mb-0.5">
-                  {isMarathi ? 'नोंद / विशेष शेरा:' : 'Remarks / Notes:'}
-                </span>
-                <p className="text-xs leading-relaxed">{inspectClass.remarks}</p>
+              <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200">
+                <span className="font-bold text-[10px] uppercase block mb-0.5">{t('शेरा:', 'Remarks:')}</span>
+                <p>{inspectClass.remarks}</p>
               </div>
             )}
 
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <Button
-                variant="primary"
+                variant="success"
                 size="sm"
-                onClick={() => handleExportSingleClass(inspectClass)}
                 leftIcon={<Download className="w-3.5 h-3.5" />}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={() => handleExportSingleClass(inspectClass)}
               >
-                {isMarathi ? 'या वर्गाचे हजेरी पत्रक (.xlsx)' : 'Download Class Sheet (.xlsx)'}
+                {t('वर्ग पत्रक (.xlsx)', 'Class Sheet (.xlsx)')}
               </Button>
               <Button variant="outline" size="sm" onClick={() => setInspectClass(null)}>
-                {isMarathi ? 'बंद करा' : 'Close'}
+                {t('बंद करा', 'Close')}
               </Button>
             </div>
           </div>
