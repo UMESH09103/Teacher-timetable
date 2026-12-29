@@ -28,6 +28,16 @@ import { TeacherDashboard } from './pages/teacher/TeacherDashboard';
 import { TeacherTimetable } from './pages/teacher/TeacherTimetable';
 import { TeacherSubstitutions } from './pages/teacher/TeacherSubstitutions';
 import { TeacherNotifications } from './pages/teacher/TeacherNotifications';
+import { TeacherLeaves } from './pages/teacher/TeacherLeaves';
+import { LessonDiaryPage } from './pages/teacher/LessonDiaryPage';
+import { TeacherCirculars } from './pages/teacher/TeacherCirculars';
+import { LeaveApprovalsPage } from './pages/principal/LeaveApprovalsPage';
+import { PrincipalLessonDiary } from './pages/principal/PrincipalLessonDiary';
+import { CircularsPage } from './pages/principal/CircularsPage';
+import { MidDayMealPage } from './pages/principal/MidDayMealPage';
+import { CommitteesPage } from './pages/principal/CommitteesPage';
+import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { AdminProfilePage } from './pages/principal/AdminProfilePage';
 
 // Attendance Pages
 import { ClassAttendance } from './pages/principal/ClassAttendance';
@@ -74,11 +84,18 @@ export function App() {
                 
                 {/* Absence & Substitution Routes */}
                 <Route path="absences" element={<AbsencePage />} />
+                <Route path="leaves" element={<LeaveApprovalsPage />} />
+                <Route path="lesson-diary" element={<PrincipalLessonDiary />} />
+                <Route path="circulars" element={<CircularsPage />} />
                 <Route path="substitutions" element={<SubstitutionCenter />} />
 
                 {/* Reports & Settings */}
+                <Route path="mid-day-meal" element={<MidDayMealPage />} />
+                <Route path="committees" element={<CommitteesPage />} />
                 <Route path="reports" element={<ReportsPage />} />
                 <Route path="settings" element={<SettingsPage />} />
+                <Route path="profile" element={<AdminProfilePage />} />
+                <Route path="change-password" element={<ChangePasswordPage />} />
               </Route>
 
               {/* Teacher Routes */}
@@ -94,6 +111,11 @@ export function App() {
                 <Route path="category-strength" element={<TeacherCategoryStrength />} />
 
                 <Route path="notifications" element={<TeacherNotifications />} />
+                <Route path="leaves" element={<TeacherLeaves />} />
+                <Route path="lesson-diary" element={<LessonDiaryPage />} />
+                <Route path="circulars" element={<TeacherCirculars />} />
+                <Route path="committees" element={<CommitteesPage />} />
+                <Route path="change-password" element={<ChangePasswordPage />} />
               </Route>
 
               {/* Catch-all redirect */}

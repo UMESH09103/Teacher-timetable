@@ -23,6 +23,11 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import attendanceRoutes from './routes/attendanceRoutes.js';
 import categoryStrengthRoutes from './routes/categoryStrengthRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
+import leaveRoutes from './routes/leaveRoutes.js';
+import lessonDiaryRoutes from './routes/lessonDiaryRoutes.js';
+import circularRoutes from './routes/circularRoutes.js';
+import midDayMealRoutes from './routes/midDayMealRoutes.js';
+import committeeRoutes from './routes/committeeRoutes.js';
 
 dotenv.config();
 
@@ -96,6 +101,11 @@ app.use('/api/notifications', notificationRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/category-strength', categoryStrengthRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/leaves', leaveRoutes);
+app.use('/api/lesson-diary', lessonDiaryRoutes);
+app.use('/api/circulars', circularRoutes);
+app.use('/api/mid-day-meal', midDayMealRoutes);
+app.use('/api/committees', committeeRoutes);
 
 // Catch unknown /api routes with JSON 404
 app.use('/api', (req, res) => {

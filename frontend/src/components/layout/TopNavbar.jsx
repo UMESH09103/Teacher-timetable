@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -24,7 +24,6 @@ export const TopNavbar = ({ onMenuClick }) => {
   const { isDark, toggleTheme } = useTheme();
   const { language, setLanguage, isMarathi, isEnglish } = useLanguage();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -98,12 +97,6 @@ export const TopNavbar = ({ onMenuClick }) => {
     year: 'numeric'
   });
 
-  // Breadcrumb segment title
-  const getBreadcrumbs = () => {
-    const parts = location.pathname.split('/').filter(Boolean);
-    return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' / ');
-  };
-
   const handleSearch = (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -115,7 +108,7 @@ export const TopNavbar = ({ onMenuClick }) => {
   return (
     <header className="sticky top-0 z-20 h-16 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 transition-colors">
       <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-        {/* Left Section: Menu Toggle & Breadcrumbs */}
+        {/* Left Section: Menu Toggle */}
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={onMenuClick}
@@ -124,12 +117,6 @@ export const TopNavbar = ({ onMenuClick }) => {
           >
             <Menu className="w-5 h-5" />
           </button>
-
-          <div className="hidden sm:flex items-center gap-2 text-xs font-semibold text-slate-400 dark:text-slate-500 truncate">
-            <span>EduTime</span>
-            <span>/</span>
-            <span className="text-slate-700 dark:text-slate-300 capitalize">{getBreadcrumbs() || (isMarathi ? 'डॅशबोर्ड' : 'Dashboard')}</span>
-          </div>
         </div>
 
         {/* Middle Section: Global Search */}

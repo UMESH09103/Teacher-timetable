@@ -10,7 +10,7 @@ const substitutionSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1,
-      max: 8
+      max: 12
     },
     classId: {
       type: mongoose.Schema.Types.ObjectId,

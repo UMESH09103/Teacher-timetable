@@ -55,6 +55,11 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('user');
   };
 
+  const updateUser = (nextUser) => {
+    setUser(nextUser);
+    localStorage.setItem('user', JSON.stringify(nextUser));
+  };
+
   const isPrincipal = user?.role === 'principal';
   const isTeacher = user?.role === 'teacher';
 
@@ -66,6 +71,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         logout,
+        updateUser,
         isAuthenticated: !!token && !!user,
         isPrincipal,
         isTeacher

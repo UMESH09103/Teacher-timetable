@@ -3,7 +3,13 @@ import { Card, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../context/ToastContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { DEFAULT_PERIOD_TIMINGS, getSavedPeriodTimings } from '../../constants';
+import {
+  DEFAULT_PERIOD_TIMINGS,
+  DEFAULT_SATURDAY_TIMINGS,
+  DAYS_OF_WEEK,
+  DAY_NAMES_MARATHI,
+  getSavedDailyPeriodTimings
+} from '../../constants';
 import {
   Settings,
   Clock,
@@ -11,28 +17,32 @@ import {
   RotateCcw,
   Plus,
   Trash2,
-  AlertCircle,
-  Sparkles,
   Edit3,
   Coffee,
   Save,
-  CheckCircle2
+  CheckCircle2,
+  Copy
 } from 'lucide-react';
 import api from '../../services/api';
 
-/**
- * Calculates duration in minutes between two "HH:MM" strings
- */
+const addMinutesToTime = (timeStr, minutesToAdd = 35) => {
+  if (!timeStr) return '04:55';
+  const [h, m] = timeStr.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return timeStr;
+  const total = (h * 60 + m + minutesToAdd) % (24 * 60);
+  const nextH = String(Math.floor(total / 60)).padStart(2, '0');
+  const nextM = String(total % 60).padStart(2, '0');
+  return `${nextH}:${nextM}`;
+};
+
 const calculateDuration = (start, end) => {
   if (!start || !end) return 0;
   try {
     const [startH, startM] = start.split(':').map(Number);
     const [endH, endM] = end.split(':').map(Number);
-    // Convert 12-hour noon times if end < start
-    let startTotal = startH * 60 + startM;
+    const startTotal = startH * 60 + startM;
     let endTotal = endH * 60 + endM;
     if (endTotal < startTotal) {
-      // e.g. 12:25 to 01:00 (13:00)
       endTotal += 12 * 60;
     }
     return Math.max(0, endTotal - startTotal);
@@ -43,94 +53,160 @@ const calculateDuration = (start, end) => {
 
 export const SettingsPage = () => {
   const { success, error, info } = useToast();
-  const { isMarathi } = useLanguage();
+  const { isMarathi, t } = useLanguage();
 
   const [schoolName, setSchoolName] = useState('विद्यामंदिर राजापूर');
   const [academicYear, setAcademicYear] = useState('2026-2027');
   const [contactEmail, setContactEmail] = useState('admin@school.com');
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
 
-  // Period Timing Changing Mode State
+  // Per-day bell schedule state (Mon–Sat independently customizable)
+  const [selectedDay, setSelectedDay] = useState('Monday');
   const [isPeriodEditMode, setIsPeriodEditMode] = useState(false);
-  const [periodTimings, setPeriodTimings] = useState(() => getSavedPeriodTimings());
+  const [dailyTimings, setDailyTimings] = useState(() => getSavedDailyPeriodTimings());
 
-  // Fetch initial settings from API
+  const activePeriods = dailyTimings[selectedDay] || DEFAULT_PERIOD_TIMINGS;
+
   useEffect(() => {
-    const fetchSettings = async () => {
-      try {
-        setIsLoading(true);
-        const res = await api.get('/settings');
-        if (res.data?.success && res.data.data) {
-          const s = res.data.data;
-          if (s.schoolName) setSchoolName(s.schoolName);
-          if (s.academicYear) setAcademicYear(s.academicYear);
-          if (s.contactEmail) setContactEmail(s.contactEmail);
-          if (Array.isArray(s.periodTimings) && s.periodTimings.length > 0) {
-            setPeriodTimings(s.periodTimings);
-            localStorage.setItem('custom_period_timings', JSON.stringify(s.periodTimings));
+    let cancelled = false;
+    api
+      .get('/settings')
+      .then((res) => {
+        if (cancelled || !res.data?.success || !res.data.data) return;
+        const s = res.data.data;
+        if (s.schoolName) setSchoolName(s.schoolName);
+        if (s.academicYear) setAcademicYear(s.academicYear);
+        if (s.contactEmail) setContactEmail(s.contactEmail);
+
+        const baseWeekday =
+          Array.isArray(s.periodTimings) && s.periodTimings.length > 0
+            ? s.periodTimings
+            : DEFAULT_PERIOD_TIMINGS;
+
+        const nextDaily = {
+          Monday: baseWeekday,
+          Tuesday: baseWeekday,
+          Wednesday: baseWeekday,
+          Thursday: baseWeekday,
+          Friday: baseWeekday,
+          Saturday: DEFAULT_SATURDAY_TIMINGS
+        };
+
+        if (s.dailyPeriodTimings && typeof s.dailyPeriodTimings === 'object') {
+          for (const day of DAYS_OF_WEEK) {
+            if (Array.isArray(s.dailyPeriodTimings[day]) && s.dailyPeriodTimings[day].length > 0) {
+              nextDaily[day] = s.dailyPeriodTimings[day];
+            }
           }
         }
-      } catch (err) {
+
+        setDailyTimings(nextDaily);
+        localStorage.setItem('custom_period_timings', JSON.stringify(nextDaily.Monday));
+        localStorage.setItem('custom_daily_period_timings', JSON.stringify(nextDaily));
+      })
+      .catch((err) => {
         console.error('Could not fetch settings from API, using cached:', err);
-      } finally {
-        setIsLoading(false);
-      }
+      });
+
+    return () => {
+      cancelled = true;
     };
-    fetchSettings();
   }, []);
 
-  // Update a single period's time
+  const updateDayPeriods = (day, updater) => {
+    setDailyTimings((prev) => ({
+      ...prev,
+      [day]: updater(prev[day] || DEFAULT_PERIOD_TIMINGS)
+    }));
+  };
+
   const handlePeriodChange = (index, field, value) => {
-    setPeriodTimings((prev) => {
-      const next = [...prev];
+    updateDayPeriods(selectedDay, (list) => {
+      const next = [...list];
+      const startTime = field === 'startTime' ? value : next[index].startTime;
+      const endTime = field === 'endTime' ? value : next[index].endTime;
       next[index] = {
         ...next[index],
         [field]: value,
-        label: `Period ${next[index].period} (${field === 'startTime' ? value : next[index].startTime} - ${field === 'endTime' ? value : next[index].endTime})`
+        label: `Period ${next[index].period} (${startTime} - ${endTime})`
       };
       return next;
     });
   };
 
-  // Add an extra period
   const handleAddPeriod = () => {
-    const nextPeriodNum = periodTimings.length + 1;
-    const lastPeriod = periodTimings[periodTimings.length - 1];
-    const newStart = lastPeriod ? lastPeriod.endTime : '04:20';
-    const newEnd = '04:55';
-
-    setPeriodTimings((prev) => [
-      ...prev,
-      {
-        period: nextPeriodNum,
-        startTime: newStart,
-        endTime: newEnd,
-        label: `Period ${nextPeriodNum} (${newStart} - ${newEnd})`
-      }
-    ]);
-  };
-
-  // Remove last period (minimum 4 periods required)
-  const handleRemovePeriod = (index) => {
-    if (periodTimings.length <= 4) {
-      error(isMarathi ? 'किमान ४ तास आवश्यक आहेत' : 'A minimum of 4 periods is required');
+    if (activePeriods.length >= 12) {
+      error(t('कमाल १२ तास जोडता येतात.', 'A maximum of 12 periods per day is allowed.'));
       return;
     }
-    setPeriodTimings((prev) => prev.filter((_, idx) => idx !== index));
-  };
 
-  // Reset to Maharashtra Board standard timings
-  const handleResetTimings = () => {
-    setPeriodTimings(DEFAULT_PERIOD_TIMINGS);
+    updateDayPeriods(selectedDay, (list) => {
+      const nextPeriodNum = list.length + 1;
+      const lastPeriod = list[list.length - 1];
+      const newStart = lastPeriod ? lastPeriod.endTime : selectedDay === 'Saturday' ? '11:15' : '04:20';
+      const newEnd = addMinutesToTime(newStart, 35);
+      return [
+        ...list,
+        {
+          period: nextPeriodNum,
+          startTime: newStart,
+          endTime: newEnd,
+          label: `Period ${nextPeriodNum} (${newStart} - ${newEnd})`
+        }
+      ];
+    });
+    setIsPeriodEditMode(true);
     info(
       isMarathi
-        ? 'तासांच्या वेळा बोर्डाच्या मूळ स्वरूपात पूर्ववत केल्या'
-        : 'Period timings reset to standard state board defaults'
+        ? `${DAY_NAMES_MARATHI[selectedDay]} साठी नवीन तास P${activePeriods.length + 1} जोडला. वेळ तपासून जतन करा.`
+        : `Added Period ${activePeriods.length + 1} for ${selectedDay}. Review the timing and save.`
     );
   };
 
-  // Save All Settings
+  const handleRemovePeriod = (index) => {
+    if (activePeriods.length <= 4) {
+      error(t('किमान ४ तास आवश्यक आहेत', 'A minimum of 4 periods is required'));
+      return;
+    }
+    updateDayPeriods(selectedDay, (list) =>
+      list
+        .filter((_, idx) => idx !== index)
+        .map((item, idx) => ({
+          ...item,
+          period: idx + 1,
+          label: `Period ${idx + 1} (${item.startTime} - ${item.endTime})`
+        }))
+    );
+  };
+
+  const handleResetCurrentDay = () => {
+    const defaults =
+      selectedDay === 'Saturday' ? DEFAULT_SATURDAY_TIMINGS : DEFAULT_PERIOD_TIMINGS;
+    updateDayPeriods(selectedDay, () => defaults.map((p) => ({ ...p })));
+    info(
+      isMarathi
+        ? `${DAY_NAMES_MARATHI[selectedDay]} च्या वेळा मूळ स्वरूपात पूर्ववत केल्या`
+        : `${selectedDay} timings reset to defaults`
+    );
+  };
+
+  const handleCopyToWeekdays = () => {
+    const snapshot = activePeriods.map((p) => ({ ...p }));
+    setDailyTimings((prev) => ({
+      ...prev,
+      Monday: snapshot.map((p) => ({ ...p })),
+      Tuesday: snapshot.map((p) => ({ ...p })),
+      Wednesday: snapshot.map((p) => ({ ...p })),
+      Thursday: snapshot.map((p) => ({ ...p })),
+      Friday: snapshot.map((p) => ({ ...p }))
+    }));
+    success(
+      isMarathi
+        ? `${DAY_NAMES_MARATHI[selectedDay]} च्या वेळा सोमवार ते शुक्रवार लागू केल्या (शनिवार स्वतंत्र राहील).`
+        : `Copied ${selectedDay} schedule to Monday–Friday (Saturday remains independent).`
+    );
+  };
+
   const handleSaveAll = async (e) => {
     e?.preventDefault();
     try {
@@ -139,40 +215,48 @@ export const SettingsPage = () => {
         schoolName,
         academicYear,
         contactEmail,
-        periodTimings
+        periodTimings: dailyTimings.Monday,
+        dailyPeriodTimings: dailyTimings
       };
 
-      // 1. Save to Backend Database
-      const res = await api.put('/settings', payload);
-
-      // 2. Persist to LocalStorage for immediate frontend reactivity
-      localStorage.setItem('custom_period_timings', JSON.stringify(periodTimings));
-
-      // 3. Dispatch global event for open timetables
+      await api.put('/settings', payload);
+      localStorage.setItem('custom_period_timings', JSON.stringify(dailyTimings.Monday));
+      localStorage.setItem('custom_daily_period_timings', JSON.stringify(dailyTimings));
       window.dispatchEvent(
-        new CustomEvent('periodTimingsUpdated', { detail: periodTimings })
+        new CustomEvent('periodTimingsUpdated', {
+          detail: dailyTimings.Monday
+        })
       );
 
       success(
         isMarathi
-          ? 'शाळा सेटिंग्ज व तासांच्या वेळा यशस्वीरित्या जतन केल्या!'
-          : 'School settings and period timings saved successfully!'
+          ? 'शाळा सेटिंग्ज व दिवसनिहाय वेळापत्रक वेळा यशस्वीरित्या जतन केल्या!'
+          : 'School settings and day-wise bell schedules saved successfully!'
       );
       setIsPeriodEditMode(false);
     } catch (err) {
       console.error('Failed to save settings:', err);
-      // Fallback: save to localStorage even if backend network hiccup
-      localStorage.setItem('custom_period_timings', JSON.stringify(periodTimings));
+      localStorage.setItem('custom_period_timings', JSON.stringify(dailyTimings.Monday));
+      localStorage.setItem('custom_daily_period_timings', JSON.stringify(dailyTimings));
+      window.dispatchEvent(
+        new CustomEvent('periodTimingsUpdated', {
+          detail: dailyTimings.Monday
+        })
+      );
       success(
         isMarathi
-          ? 'तासांच्या वेळा स्थानिक स्तरावर लागू झाल्या!'
-          : 'Period timings updated locally and applied!'
+          ? 'दिवसनिहाय वेळा स्थानिक स्तरावर लागू झाल्या!'
+          : 'Day-wise schedules updated locally!'
       );
       setIsPeriodEditMode(false);
     } finally {
       setIsSaving(false);
     }
   };
+
+  const p4 = activePeriods.find((p) => p.period === 4);
+  const p5 = activePeriods.find((p) => p.period === 5);
+  const breakDuration = p4 && p5 ? calculateDuration(p4.endTime, p5.startTime) : 0;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -184,17 +268,16 @@ export const SettingsPage = () => {
           </div>
           <div>
             <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
-              {isMarathi ? 'शाळा सेटिंग्ज व तास वेळ रचना' : 'School Settings & Bell Schedule'}
+              {isMarathi ? 'शाळा सेटिंग्ज व दिवसनिहाय वेळ रचना' : 'School Settings & Day-Wise Bell Schedule'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {isMarathi
-                ? 'शाळेची माहिती, शैक्षणिक वर्ष व दैनिक तास वेळ बदलण्याची पद्धत'
-                : 'Configure school profile, academic year, and interactive period bell schedules'}
+                ? 'सोमवार ते शनिवार प्रत्येक दिवसासाठी स्वतंत्र तासिका वेळा सेट करा (शनिवार सकाळ सत्र समर्थन).'
+                : 'Customize independent period timings for every weekday, including Saturday morning schedules.'}
             </p>
           </div>
         </div>
 
-        {/* Global Save Button */}
         <Button
           type="button"
           onClick={handleSaveAll}
@@ -208,279 +291,310 @@ export const SettingsPage = () => {
         </Button>
       </div>
 
-      <div className="space-y-6">
-        {/* Institutional Profile Information */}
-        <Card className="p-6">
-          <CardHeader
-            title={isMarathi ? 'शाळेची मूलभूत माहिती' : 'Institutional Information'}
-            subtitle={
-              isMarathi
-                ? 'शाळेचे नाव, शैक्षणिक वर्ष आणि अधिकृत संपर्क ईमेल'
-                : 'School identity, academic session, and administrative contacts'
-            }
-          />
-          <div className="space-y-4 mt-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  {isMarathi ? 'शाळेचे नाव (School Name)' : 'School Name'}
-                </label>
-                <input
-                  type="text"
-                  value={schoolName}
-                  onChange={(e) => setSchoolName(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  {isMarathi ? 'शैक्षणिक वर्ष (Academic Year)' : 'Academic Session / Year'}
-                </label>
-                <input
-                  type="text"
-                  value={academicYear}
-                  onChange={(e) => setAcademicYear(e.target.value)}
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
-                  required
-                />
-              </div>
+      {/* Institutional Profile Information */}
+      <Card className="p-6">
+        <CardHeader
+          title={isMarathi ? 'शाळेची मूलभूत माहिती' : 'Institutional Information'}
+          subtitle={
+            isMarathi
+              ? 'शाळेचे नाव, शैक्षणिक वर्ष आणि अधिकृत संपर्क ईमेल'
+              : 'School identity, academic session, and administrative contacts'
+          }
+        />
+        <div className="space-y-4 mt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                {isMarathi ? 'शाळेचे नाव (School Name)' : 'School Name'}
+              </label>
+              <input
+                type="text"
+                value={schoolName}
+                onChange={(e) => setSchoolName(e.target.value)}
+                className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
+                required
+              />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                {isMarathi ? 'प्रशासकीय ईमेल (Administrative Email)' : 'Administrative Email'}
+                {isMarathi ? 'शैक्षणिक वर्ष (Academic Year)' : 'Academic Session / Year'}
               </label>
               <input
-                type="email"
-                value={contactEmail}
-                onChange={(e) => setContactEmail(e.target.value)}
+                type="text"
+                value={academicYear}
+                onChange={(e) => setAcademicYear(e.target.value)}
                 className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
                 required
               />
             </div>
           </div>
-        </Card>
 
-        {/* Schedule & Period Settings with Period Time Changing Mode */}
-        <Card className="p-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
-                  {isMarathi ? 'दैनिक तास वेळ रचना (Bell Schedule)' : 'Daily Bell Schedule & Period Timings'}
-                </h3>
-                {isPeriodEditMode && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500 text-white shadow-xs animate-pulse">
-                    <Edit3 className="w-3 h-3" />
-                    {isMarathi ? 'वेळ संपादन सुरू' : 'Editing Mode Active'}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {isMarathi
-                  ? 'येथून प्रत्येक तासाची सुरू वेळ व समाप्ती वेळ बदलता येते'
-                  : 'Customize start times and end times for all daily teaching periods'}
-              </p>
-            </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+              {isMarathi ? 'प्रशासकीय ईमेल (Administrative Email)' : 'Administrative Email'}
+            </label>
+            <input
+              type="email"
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+              className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 transition-all"
+              required
+            />
+          </div>
+        </div>
+      </Card>
 
-            {/* Changing Mode Toggle Button */}
-            <div className="flex items-center gap-2">
+      {/* Day-Wise Bell Schedule Editor */}
+      <Card className="p-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-black text-slate-900 dark:text-white tracking-tight">
+                {isMarathi ? 'दिवसनिहाय तास वेळ रचना' : 'Day-Wise Bell Schedule'}
+              </h3>
               {isPeriodEditMode && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-500 text-white">
+                  <Edit3 className="w-3 h-3" />
+                  {isMarathi ? 'वेळ संपादन सुरू' : 'Editing Mode'}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {isMarathi
+                ? 'दिवस निवडा आणि त्या दिवसाच्या तासिकांच्या स्वतंत्र वेळा बदला.'
+                : 'Select a day below to customize its bell timings independently.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              id="add-period-btn"
+              onClick={handleAddPeriod}
+              className="px-3 py-1.5 text-xs font-bold rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 transition-colors flex items-center gap-1.5"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t('तास जोडा', 'Add Period')}</span>
+            </button>
+
+            {isPeriodEditMode && (
+              <>
                 <button
                   type="button"
-                  onClick={handleResetTimings}
+                  onClick={handleCopyToWeekdays}
+                  className="px-3 py-1.5 text-xs font-bold rounded-xl border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 transition-colors flex items-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>{t('सोम–शुक्र लागू करा', 'Copy to Mon–Fri')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetCurrentDay}
                   className="px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors flex items-center gap-1.5"
-                  title={isMarathi ? 'मूळ वेळ पूर्ववत करा' : 'Reset to Board Defaults'}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">
-                    {isMarathi ? 'मूळ वेळ' : 'Reset'}
-                  </span>
+                  <span>{t('मूळ वेळ', 'Reset Day')}</span>
                 </button>
-              )}
+              </>
+            )}
 
+            <button
+              type="button"
+              id="toggle-period-edit-mode-btn"
+              onClick={() => setIsPeriodEditMode(!isPeriodEditMode)}
+              className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-2 ${
+                isPeriodEditMode
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-brand-600 hover:bg-brand-700 text-white'
+              }`}
+            >
+              {isPeriodEditMode ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{t('संपादन पूर्ण', 'Done Editing')}</span>
+                </>
+              ) : (
+                <>
+                  <Edit3 className="w-4 h-4" />
+                  <span>{t('वेळा बदला', 'Edit Timings')}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Day Selector Tabs */}
+        <div className="mt-4 flex flex-wrap gap-2">
+          {DAYS_OF_WEEK.map((day) => {
+            const isSelected = selectedDay === day;
+            const isSat = day === 'Saturday';
+            const count = (dailyTimings[day] || []).length;
+            return (
               <button
+                key={day}
                 type="button"
-                id="toggle-period-edit-mode-btn"
-                onClick={() => setIsPeriodEditMode(!isPeriodEditMode)}
-                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all duration-200 flex items-center gap-2 shadow-xs ${
-                  isPeriodEditMode
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-500/30'
-                    : 'bg-brand-600 hover:bg-brand-700 text-white ring-2 ring-brand-500/30'
+                onClick={() => setSelectedDay(day)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
+                  isSelected
+                    ? isSat
+                      ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                      : 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                    : isSat
+                      ? 'bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100'
                 }`}
               >
-                {isPeriodEditMode ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{isMarathi ? 'संपादन पूर्ण करा' : 'Done Editing'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Edit3 className="w-4 h-4" />
-                    <span>
-                      {isMarathi ? 'तास वेळ बदला (Enable Changing Mode)' : 'Enable Changing Mode'}
-                    </span>
-                  </>
-                )}
+                <span>{isMarathi ? DAY_NAMES_MARATHI[day] : day.slice(0, 3)}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                    isSelected ? 'bg-white/25 text-white' : 'bg-black/5 dark:bg-white/10'
+                  }`}
+                >
+                  {count}P
+                </span>
               </button>
-            </div>
+            );
+          })}
+        </div>
+
+        {selectedDay === 'Saturday' && (
+          <div className="mt-4 p-3 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200">
+            <span className="font-semibold">
+              {t(
+                'शनिवार स्वतंत्र वेळापत्रक (सकाळचे अर्ध-दिवस सत्र). येथे केलेले बदल इतर दिवसांवर परिणाम करणार नाहीत.',
+                'Saturday has its own independent schedule (morning half-day default). Changes here do not affect Mon–Fri.'
+              )}
+            </span>
           </div>
+        )}
 
-          {/* Recess info badge */}
-          <div className="mt-4 p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200">
-            <div className="flex items-center gap-2">
-              <Coffee className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>
-                {isMarathi
-                  ? 'तास ४ नंतर २५ मिनिटांची मधली मोठी सुट्टी (01:35 PM – 02:00 PM) समाविष्ट आहे.'
-                  : 'Includes 25-minute Midday Recess between Period 4 and Period 5 (01:35 PM – 02:00 PM).'}
-              </span>
-            </div>
-            {isPeriodEditMode && (
-              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
-                {isMarathi ? 'तास संपल्यानंतर वेळ आपोआप अपडेट होते' : 'Times apply immediately'}
-              </span>
-            )}
-          </div>
+        {/* Period Slots */}
+        <div className="mt-5 space-y-3">
+          {activePeriods.map((p, idx) => {
+            const duration = calculateDuration(p.startTime, p.endTime);
+            const isBreakAfter = p.period === 4 && breakDuration > 0;
 
-          {/* Period Slots Grid */}
-          <div className="mt-5 space-y-3">
-            {periodTimings.map((p, idx) => {
-              const duration = calculateDuration(p.startTime, p.endTime);
-              const isBreakAfter = p.period === 4;
-
-              return (
-                <React.Fragment key={p.period}>
-                  <div
-                    className={`p-3.5 rounded-2xl border transition-all duration-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-                      isPeriodEditMode
-                        ? 'bg-white dark:bg-slate-800/90 border-brand-300 dark:border-brand-700/60 shadow-sm ring-1 ring-brand-500/20'
-                        : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
-                    }`}
-                  >
-                    {/* Period Identifier & Badge */}
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-indigo-600 text-white font-black flex items-center justify-center text-xs shadow-xs shrink-0">
-                        P{p.period}
-                      </div>
-                      <div>
-                        <span className="font-extrabold text-xs text-slate-900 dark:text-white block">
-                          {isMarathi ? `तास क्रमांक ${p.period}` : `Period ${p.period}`}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-semibold block">
-                          {isMarathi ? 'कालावधी:' : 'Duration:'}{' '}
-                          <strong className="text-brand-600 dark:text-brand-400">
-                            {duration > 0 ? `${duration} mins` : '--'}
-                          </strong>
-                        </span>
-                      </div>
+            return (
+              <React.Fragment key={`${selectedDay}-${p.period}`}>
+                <div
+                  className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+                    isPeriodEditMode
+                      ? 'bg-white dark:bg-slate-800/90 border-brand-300 dark:border-brand-700/60 shadow-sm'
+                      : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-9 h-9 rounded-xl text-white font-black flex items-center justify-center text-xs shrink-0 ${
+                        selectedDay === 'Saturday'
+                          ? 'bg-gradient-to-br from-amber-500 to-orange-600'
+                          : 'bg-gradient-to-br from-brand-500 to-indigo-600'
+                      }`}
+                    >
+                      P{p.period}
                     </div>
-
-                    {/* Time Display / Inputs */}
-                    <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                      {isPeriodEditMode ? (
-                        <div className="flex items-center gap-2">
-                          <div className="flex flex-col">
-                            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">
-                              {isMarathi ? 'सुरू वेळ' : 'Start'}
-                            </label>
-                            <input
-                              type="time"
-                              value={p.startTime}
-                              onChange={(e) =>
-                                handlePeriodChange(idx, 'startTime', e.target.value)
-                              }
-                              className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white font-mono font-bold focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                            />
-                          </div>
-
-                          <span className="text-slate-400 font-bold self-end mb-2">–</span>
-
-                          <div className="flex flex-col">
-                            <label className="text-[10px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">
-                              {isMarathi ? 'समाप्ती वेळ' : 'End'}
-                            </label>
-                            <input
-                              type="time"
-                              value={p.endTime}
-                              onChange={(e) =>
-                                handlePeriodChange(idx, 'endTime', e.target.value)
-                              }
-                              className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white font-mono font-bold focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-                            />
-                          </div>
-
-                          {periodTimings.length > 4 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemovePeriod(idx)}
-                              className="self-end mb-1 p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
-                              title={isMarathi ? 'हा तास हटवा' : 'Remove this period slot'}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 font-mono text-xs font-bold px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 shadow-xs">
-                          <Clock className="w-3.5 h-3.5 text-brand-500" />
-                          <span>
-                            {p.startTime} – {p.endTime}
-                          </span>
-                        </div>
-                      )}
+                    <div>
+                      <span className="font-extrabold text-xs text-slate-900 dark:text-white block">
+                        {isMarathi ? `तास क्रमांक ${p.period}` : `Period ${p.period}`}
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-semibold block">
+                        {t('कालावधी:', 'Duration:')}{' '}
+                        <strong className="text-brand-600 dark:text-brand-400">
+                          {duration > 0 ? `${duration} mins` : '--'}
+                        </strong>
+                      </span>
                     </div>
                   </div>
 
-                  {/* Midday Recess Banner */}
-                  {isBreakAfter && (
-                    <div className="my-2 p-2.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/20 border border-amber-200/60 dark:border-amber-900/40 flex items-center justify-between text-xs font-bold text-amber-800 dark:text-amber-300 px-4">
+                  <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                    {isPeriodEditMode ? (
                       <div className="flex items-center gap-2">
-                        <Coffee className="w-4 h-4 text-amber-600 dark:text-amber-400 animate-bounce" />
+                        <div className="flex flex-col">
+                          <label className="text-[10px] font-bold text-slate-500 mb-0.5">
+                            {t('सुरू वेळ', 'Start')}
+                          </label>
+                          <input
+                            type="time"
+                            value={p.startTime}
+                            onChange={(e) => handlePeriodChange(idx, 'startTime', e.target.value)}
+                            className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 font-mono font-bold"
+                          />
+                        </div>
+                        <span className="text-slate-400 font-bold self-end mb-2">–</span>
+                        <div className="flex flex-col">
+                          <label className="text-[10px] font-bold text-slate-500 mb-0.5">
+                            {t('समाप्ती वेळ', 'End')}
+                          </label>
+                          <input
+                            type="time"
+                            value={p.endTime}
+                            onChange={(e) => handlePeriodChange(idx, 'endTime', e.target.value)}
+                            className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 font-mono font-bold"
+                          />
+                        </div>
+                        {activePeriods.length > 4 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePeriod(idx)}
+                            className="self-end mb-1 p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg"
+                            title={t('हा तास हटवा', 'Remove period')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 font-mono text-xs font-bold px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700/80 text-slate-800 dark:text-slate-200">
+                        <Clock className="w-3.5 h-3.5 text-brand-500" />
                         <span>
-                          {isMarathi
-                            ? '🍽️ मधली सुट्टी (Recess / Lunch Interval)'
-                            : '🍽️ Midday Recess / Lunch Break'}
+                          {p.startTime} – {p.endTime}
                         </span>
                       </div>
-                      <span className="font-mono text-[11px] bg-amber-200/60 dark:bg-amber-900/60 px-2 py-0.5 rounded-md">
-                        25 mins
-                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {isBreakAfter && (
+                  <div className="my-2 p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-900/40 flex items-center justify-between text-xs font-bold text-amber-800 dark:text-amber-300 px-4">
+                    <div className="flex items-center gap-2">
+                      <Coffee className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      <span>{t('मधली सुट्टी (Recess Break)', 'Recess Break')}</span>
                     </div>
-                  )}
-                </React.Fragment>
-              );
-            })}
+                    <span className="font-mono text-[11px]">
+                      {p4.endTime} – {p5.startTime} ({breakDuration} mins)
+                    </span>
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        {isPeriodEditMode && (
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handleAddPeriod}
+              className="px-3.5 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 text-xs font-bold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/30 transition-all flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t(`+ ${DAY_NAMES_MARATHI[selectedDay]} साठी नवीन तास जोडा`, `+ Add Period for ${selectedDay}`)}</span>
+            </button>
+
+            <Button
+              type="button"
+              variant="success"
+              size="sm"
+              isLoading={isSaving}
+              leftIcon={<Check className="w-4 h-4" />}
+              onClick={handleSaveAll}
+            >
+              {t('सर्व दिवसांच्या वेळा जतन करा', 'Save All Day Schedules')}
+            </Button>
           </div>
-
-          {/* Add Period Slot in Editing Mode */}
-          {isPeriodEditMode && (
-            <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handleAddPeriod}
-                className="px-3.5 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 text-xs font-bold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/30 transition-all flex items-center gap-2"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{isMarathi ? '+ नवीन तास जोडा' : '+ Add Period Slot'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSaveAll}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition-all flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
-              >
-                <Check className="w-4 h-4" />
-                <span>
-                  {isMarathi ? 'बदल जतन करा व लागू करा' : 'Apply & Save Timings'}
-                </span>
-              </button>
-            </div>
-          )}
-        </Card>
-      </div>
+        )}
+      </Card>
     </div>
   );
 };

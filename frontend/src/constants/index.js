@@ -9,6 +9,24 @@ export const DEFAULT_PERIOD_TIMINGS = [
   { period: 8, startTime: '03:45', endTime: '04:20', label: 'Period 8 (03:45 - 04:20)' }
 ];
 
+export const DEFAULT_SATURDAY_TIMINGS = [
+  { period: 1, startTime: '07:30', endTime: '08:05', label: 'Period 1 (07:30 - 08:05)' },
+  { period: 2, startTime: '08:05', endTime: '08:40', label: 'Period 2 (08:05 - 08:40)' },
+  { period: 3, startTime: '08:40', endTime: '09:15', label: 'Period 3 (08:40 - 09:15)' },
+  { period: 4, startTime: '09:15', endTime: '09:50', label: 'Period 4 (09:15 - 09:50)' },
+  { period: 5, startTime: '10:05', endTime: '10:40', label: 'Period 5 (10:05 - 10:40)' },
+  { period: 6, startTime: '10:40', endTime: '11:15', label: 'Period 6 (10:40 - 11:15)' }
+];
+
+export const DEFAULT_DAILY_PERIOD_TIMINGS = {
+  Monday: DEFAULT_PERIOD_TIMINGS,
+  Tuesday: DEFAULT_PERIOD_TIMINGS,
+  Wednesday: DEFAULT_PERIOD_TIMINGS,
+  Thursday: DEFAULT_PERIOD_TIMINGS,
+  Friday: DEFAULT_PERIOD_TIMINGS,
+  Saturday: DEFAULT_SATURDAY_TIMINGS
+};
+
 export const getSavedPeriodTimings = () => {
   try {
     const saved = typeof window !== 'undefined' ? localStorage.getItem('custom_period_timings') : null;
@@ -22,6 +40,47 @@ export const getSavedPeriodTimings = () => {
     console.error('Failed to parse saved period timings:', e);
   }
   return DEFAULT_PERIOD_TIMINGS;
+};
+
+export const getSavedDailyPeriodTimings = () => {
+  const baseWeekday = getSavedPeriodTimings();
+  const fallback = {
+    Monday: baseWeekday,
+    Tuesday: baseWeekday,
+    Wednesday: baseWeekday,
+    Thursday: baseWeekday,
+    Friday: baseWeekday,
+    Saturday: DEFAULT_SATURDAY_TIMINGS
+  };
+
+  try {
+    const saved =
+      typeof window !== 'undefined' ? localStorage.getItem('custom_daily_period_timings') : null;
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === 'object') {
+        const merged = { ...fallback };
+        for (const day of DAYS_OF_WEEK) {
+          if (Array.isArray(parsed[day]) && parsed[day].length > 0) {
+            merged[day] = parsed[day];
+          }
+        }
+        return merged;
+      }
+    }
+  } catch (e) {
+    console.error('Failed to parse saved daily period timings:', e);
+  }
+
+  return fallback;
+};
+
+export const getPeriodTimingsForDay = (dayName, dailyTimings = null) => {
+  const map = dailyTimings || getSavedDailyPeriodTimings();
+  if (dayName && Array.isArray(map?.[dayName]) && map[dayName].length > 0) {
+    return map[dayName];
+  }
+  return dayName === 'Saturday' ? DEFAULT_SATURDAY_TIMINGS : getSavedPeriodTimings();
 };
 
 export const PERIOD_TIMINGS = getSavedPeriodTimings();
@@ -63,31 +122,42 @@ export const getLiveBellPeriodInfo = (now = new Date(), timings = PERIOD_TIMINGS
 
   const list = timings && timings.length > 0 ? timings : DEFAULT_PERIOD_TIMINGS;
 
-  // Parse all periods with 12h -> 24h conversion into seconds
+  // Parse periods sequentially; convert 12-hour afternoon slots (01:00–06:59) only after morning/noon hours
+  let prevStartSec = -1;
   const parsed = list.map((p, idx) => {
     const [sh, sm] = (p.startTime || '11:00').split(':').map(Number);
     const [eh, em] = (p.endTime || '12:00').split(':').map(Number);
-    const startH = sh < 8 ? sh + 12 : sh;
-    const endH = eh < 8 ? eh + 12 : eh;
+    let startSec = sh * 3600 + sm * 60;
+    if (prevStartSec >= 0 && startSec < prevStartSec && sh < 12) {
+      startSec += 12 * 3600;
+    }
+    let endSec = eh * 3600 + em * 60;
+    if (endSec < startSec && eh < 12) {
+      endSec += 12 * 3600;
+    }
+    prevStartSec = startSec;
     return {
       ...p,
-      startSec: startH * 3600 + sm * 60,
-      endSec: endH * 3600 + em * 60,
+      startSec,
+      endSec,
       isLast: idx === list.length - 1
     };
   });
 
-  const schoolStart = parsed[0].startSec;             // 11:10 AM
-  const schoolEnd = parsed[parsed.length - 1].endSec; // 04:20 PM
-  const recessStart = (13 * 60 + 35) * 60;            // 01:35 PM
-  const recessEnd = (14 * 60) * 60;                   // 02:00 PM
+  const schoolStart = parsed[0].startSec;
+  const schoolEnd = parsed[parsed.length - 1].endSec;
+  // Detect any natural break gap between period 4 and period 5
+  const p4 = parsed.find((item) => item.period === 4);
+  const p5 = parsed.find((item) => item.period === 5);
+  const recessStart = p4 && p5 && p5.startSec > p4.endSec ? p4.endSec : -1;
+  const recessEnd = p4 && p5 && p5.startSec > p4.endSec ? p5.startSec : -1;
 
   if (totalSeconds < schoolStart) {
     return {
       period: parsed[0].period,
       liveStatus: 'before',
       label: 'शाळा सुरू होणार (School Starts Soon)',
-      timing: '11:10 AM'
+      timing: parsed[0].startTime
     };
   }
 
@@ -96,17 +166,17 @@ export const getLiveBellPeriodInfo = (now = new Date(), timings = PERIOD_TIMINGS
       period: parsed[parsed.length - 1].period,
       liveStatus: 'after',
       label: 'आजचे सत्र संपले (School Closed for Today)',
-      timing: '04:20 PM'
+      timing: parsed[parsed.length - 1].endTime
     };
   }
 
-  // Lunch Recess
-  if (totalSeconds >= recessStart && totalSeconds < recessEnd) {
+  // Midday / Short Recess
+  if (recessStart >= 0 && totalSeconds >= recessStart && totalSeconds < recessEnd) {
     return {
       period: 5,
       liveStatus: 'recess',
-      label: 'दुपारची मोठी सुट्टी (Lunch Recess)',
-      timing: '01:35 PM – 02:00 PM'
+      label: 'मधली सुट्टी (Recess Break)',
+      timing: `${p4.endTime} – ${p5.startTime}`
     };
   }
 

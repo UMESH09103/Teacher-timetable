@@ -24,7 +24,14 @@ import {
   ShieldCheck,
   CheckCircle2,
   Layers,
-  GraduationCap
+  GraduationCap,
+  CalendarOff,
+  BookMarked,
+  Megaphone,
+  Utensils,
+  Trophy,
+  KeyRound,
+  UserCircle
 } from 'lucide-react';
 
 export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) => {
@@ -89,14 +96,21 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
         { name: isMarathi ? 'वर्ग व्यवस्थापन' : 'Classes', path: '/principal/classes', icon: School },
         { name: isMarathi ? 'विषय' : 'Subjects', path: '/principal/subjects', icon: BookOpen },
         { name: isMarathi ? 'गैरहजेरी नोंदी' : 'Absences', path: '/principal/absences', icon: UserX },
-        { name: isMarathi ? 'पर्यायी तास (बदली)' : 'Substitutions', path: '/principal/substitutions', icon: Repeat }
+        { name: isMarathi ? 'रजा अर्ज मंजुरी' : 'Leave Approvals', path: '/principal/leaves', icon: CalendarOff },
+        { name: isMarathi ? 'पर्यायी तास (बदली)' : 'Substitutions', path: '/principal/substitutions', icon: Repeat },
+        { name: isMarathi ? 'टाचण वही आढावा' : 'Lesson Diary', path: '/principal/lesson-diary', icon: BookMarked },
+        { name: isMarathi ? 'परिपत्रके व सूचना' : 'Circulars', path: '/principal/circulars', icon: Megaphone }
       ]
     },
     {
       group: isMarathi ? 'प्रणाली व अहवाल' : 'SYSTEM & REPORTS',
       items: [
+        { name: isMarathi ? 'शालेय पोषण आहार' : 'Mid-Day Meal', path: '/principal/mid-day-meal', icon: Utensils },
+        { name: isMarathi ? 'क्रीडा व समित्या' : 'Sports & Committees', path: '/principal/committees', icon: Trophy },
         { name: isMarathi ? 'अहवाल' : 'Reports', path: '/principal/reports', icon: BarChart3 },
-        { name: isMarathi ? 'शाळा सेटिंग्ज' : 'Settings', path: '/principal/settings', icon: Settings }
+        { name: isMarathi ? 'शाळा सेटिंग्ज' : 'School Settings', path: '/principal/settings', icon: Settings },
+        { name: isMarathi ? 'माझी प्रोफाइल' : 'Admin Profile', path: '/principal/profile', icon: UserCircle },
+        { name: isMarathi ? 'पासवर्ड बदला' : 'Change Password', path: '/principal/change-password', icon: KeyRound }
       ]
     }
   ];
@@ -113,7 +127,9 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
       group: isMarathi ? 'माझे कामकाज' : 'SCHEDULE & RELIEF',
       items: [
         { name: isMarathi ? 'माझे वेळापत्रक' : 'My Timetable', path: '/teacher/timetable', icon: Calendar },
-        { name: isMarathi ? 'पर्यायी तास' : 'Substitutions', path: '/teacher/substitutions', icon: Repeat }
+        { name: isMarathi ? 'पर्यायी तास' : 'Substitutions', path: '/teacher/substitutions', icon: Repeat },
+        { name: isMarathi ? 'टाचण वही व गृहपाठ' : 'Lesson Diary', path: '/teacher/lesson-diary', icon: BookMarked },
+        { name: isMarathi ? 'रजा अर्ज' : 'Leave Requests', path: '/teacher/leaves', icon: CalendarOff }
       ]
     },
     {
@@ -136,7 +152,10 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
     {
       group: isMarathi ? 'संदेश व सूचना' : 'ALERTS & UPDATES',
       items: [
-        { name: isMarathi ? 'सूचना' : 'Notifications', path: '/teacher/notifications', icon: Bell }
+        { name: isMarathi ? 'क्रीडा व समित्या' : 'Sports & Committees', path: '/teacher/committees', icon: Trophy },
+        { name: isMarathi ? 'परिपत्रके व सूचना' : 'Circulars', path: '/teacher/circulars', icon: Megaphone },
+        { name: isMarathi ? 'सूचना' : 'Notifications', path: '/teacher/notifications', icon: Bell },
+        { name: isMarathi ? 'पासवर्ड बदला' : 'Change Password', path: '/teacher/change-password', icon: KeyRound }
       ]
     }
   ];

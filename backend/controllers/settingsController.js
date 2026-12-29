@@ -20,11 +20,18 @@ export const getSettings = async (req, res, next) => {
 // @access  Private (Principal only)
 export const updateSettings = async (req, res, next) => {
   try {
+    const payload = { ...req.body };
+
+    // Keep default periodTimings aligned with Monday when daily schedules are saved
+    if (Array.isArray(payload.dailyPeriodTimings?.Monday) && payload.dailyPeriodTimings.Monday.length > 0) {
+      payload.periodTimings = payload.dailyPeriodTimings.Monday;
+    }
+
     let settings = await Settings.findOne();
     if (!settings) {
-      settings = await Settings.create(req.body);
+      settings = await Settings.create(payload);
     } else {
-      settings = await Settings.findByIdAndUpdate(settings._id, req.body, {
+      settings = await Settings.findByIdAndUpdate(settings._id, payload, {
         new: true,
         runValidators: true
       });

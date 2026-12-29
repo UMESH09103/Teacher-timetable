@@ -40,3 +40,158 @@
   transition-duration: 180ms;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+/* ============================================================
+   PROFESSIONAL GLOBAL PDF / PRINT STYLESHEET (A4)
+   Applies consistently across every Principal & Teacher page.
+   ============================================================ */
+@page {
+  size: A4;
+  margin: 12mm 10mm 14mm 10mm;
+}
+
+@media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Hide navigation chrome and interactive-only elements */
+  aside,
+  header,
+  .no-print,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* Expand main content full width without sidebar padding */
+  .print-main-wrapper {
+    padding-left: 0 !important;
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+
+  .print-main-wrapper main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  /* Force crisp light-mode readability even when user has Dark Mode enabled */
+  .dark body,
+  .dark .bg-slate-950,
+  .dark .bg-slate-900,
+  .dark .bg-slate-800,
+  .dark [class*="dark:bg-slate-9"],
+  .dark [class*="dark:bg-slate-8"] {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  /* Convert dark gradient hero headers into clean ink-friendly bordered banners */
+  [class*="from-slate-900"][class*="to-slate-900"],
+  [class*="from-slate-900"][class*="via-indigo-950"],
+  [class*="from-slate-900"][class*="via-emerald-950"],
+  [class*="from-slate-900"][class*="via-purple-950"] {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-left: 4px solid #1e293b !important;
+    border-radius: 8px !important;
+    padding: 10px 14px !important;
+    margin-bottom: 12px !important;
+  }
+
+  [class*="from-slate-900"] *,
+  [class*="via-indigo-950"] * {
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  /* Clean card & section styling for paper */
+  .rounded-3xl,
+  .rounded-2xl {
+    border-radius: 6px !important;
+  }
+
+  /* Never clip horizontal scrolling tables in PDF export */
+  .overflow-x-auto,
+  .overflow-y-auto,
+  .overflow-hidden {
+    overflow: visible !important;
+  }
+
+  /* Official crisp bordered tables */
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 10px !important;
+    page-break-inside: auto;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tfoot {
+    display: table-footer-group !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  th {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+    border: 1px solid #94a3b8 !important;
+    padding: 5px 6px !important;
+    font-weight: 700 !important;
+  }
+
+  td {
+    border: 1px solid #cbd5e1 !important;
+    padding: 5px 6px !important;
+    color: #0f172a !important;
+  }
+
+  /* Avoid awkward splits inside cards and report rows */
+  .print-avoid-break,
+  [class*="border-slate-200"] {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Remove distracting animations in print */
+  .animate-pulse,
+  .animate-ping,
+  .animate-bounce {
+    animation: none !important;
+  }
+
+  /* Hide form controls when printing reports */
+  input[type="date"],
+  input[type="month"],
+  select {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    color: #0f172a !important;
+  }
+}
