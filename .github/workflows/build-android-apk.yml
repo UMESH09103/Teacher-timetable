@@ -1,0 +1,82 @@
+name: Build Android APK (VNRAJAPUR)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag (e.g. v1.0.0)'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install mobile dependencies
+        run: npm ci || npm install
+
+      - name: Generate Android native project (Expo Prebuild)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || vars.EXPO_PUBLIC_API_URL }}
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Build Android Release APK
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || vars.EXPO_PUBLIC_API_URL }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare VNRAJAPUR.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk ../VNRAJAPUR.apk
+
+      - name: Upload APK as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VNRAJAPUR-android-apk
+          path: VNRAJAPUR.apk
+          retention-days: 90
+
+      - name: Publish APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.release_tag || 'v1.0.0') || github.ref_name }}
+          name: VNRAJAPUR ${{ github.event_name == 'workflow_dispatch' && (github.event.inputs.release_tag || 'v1.0.0') || github.ref_name }}
+          body: |
+            ### VNRAJAPUR Android App
+            Download `VNRAJAPUR.apk` below and tap **Install** on your Android phone.
+            - Direct download link (always latest): https://github.com/UMESH09103/Teacher-timetable/releases/latest/download/VNRAJAPUR.apk
+          files: VNRAJAPUR.apk
+          make_latest: true
+          draft: false
+          prerelease: false

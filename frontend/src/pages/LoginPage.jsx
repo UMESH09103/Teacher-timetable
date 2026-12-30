@@ -2,7 +2,10 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Lock, Phone, Eye, EyeOff, Loader2, ShieldCheck, ArrowRight, Sparkles } from 'lucide-react';
+import { Lock, Phone, Eye, EyeOff, Loader2, ShieldCheck, ArrowRight, Sparkles, Smartphone, Download } from 'lucide-react';
+
+const APK_DOWNLOAD_URL =
+  'https://github.com/UMESH09103/Teacher-timetable/releases/latest/download/VNRAJAPUR.apk';
 
 export const LoginPage = () => {
   const [email, setEmail] = useState('');
@@ -64,7 +67,7 @@ export const LoginPage = () => {
       {/* 5. MAIN LOGIN CARD */}
       <div className="w-full max-w-[460px] relative z-10 my-6 animate-in fade-in zoom-in-95 duration-300">
         <div className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-2xl border border-white/60 dark:border-slate-800/80 rounded-[32px] p-7 sm:p-10 shadow-[0_30px_80px_rgba(0,0,0,0.45)] transition-all">
-          
+
           {/* Institution Header & Emblem */}
           <div className="flex flex-col items-center text-center mb-6">
             <div className="relative mb-3.5 group">
@@ -198,8 +201,20 @@ export const LoginPage = () => {
             </button>
           </form>
 
+          {/* Android App Download CTA */}
+          <a
+            href={APK_DOWNLOAD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold transition-colors"
+          >
+            <Smartphone className="w-4 h-4 shrink-0" />
+            <span>VNRAJAPUR Android अ‍ॅप डाउनलोड करा</span>
+            <Download className="w-3.5 h-3.5 shrink-0" />
+          </a>
+
           {/* Security & Access Notice */}
-          <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
+          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-center gap-2 text-[11px] text-slate-400 dark:text-slate-500 font-medium">
             <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
             <span>२५६-बिट एनक्रिप्टेड • केवळ अधिकृत शिक्षक व प्रशासनासाठी</span>
           </div>

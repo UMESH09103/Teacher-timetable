@@ -27,8 +27,13 @@ import {
   KeyRound,
   UserCircle,
   Search,
-  X
+  X,
+  Smartphone,
+  Download
 } from 'lucide-react';
+
+const APK_DOWNLOAD_URL =
+  'https://github.com/UMESH09103/Teacher-timetable/releases/latest/download/VNRAJAPUR.apk';
 
 export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) => {
   const { user, isPrincipal, logout } = useAuth();
@@ -449,7 +454,27 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
       </nav>
 
       {/* Footer User Strip */}
-      <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 shrink-0">
+      <div className="p-2.5 border-t border-slate-100 dark:border-slate-800 shrink-0 space-y-2">
+        <a
+          href={APK_DOWNLOAD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={t('VNRAJAPUR Android अ‍ॅप डाउनलोड करा', 'Download VNRAJAPUR Android App')}
+          className={`flex items-center ${
+            isCollapsed ? 'justify-center p-2' : 'justify-between px-2.5 py-2'
+          } rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 text-xs font-bold transition-colors`}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <Smartphone className="w-4 h-4 shrink-0" />
+            {!isCollapsed && (
+              <span className="truncate">
+                {t('Android अ‍ॅप डाउनलोड', 'Download App')}
+              </span>
+            )}
+          </span>
+          {!isCollapsed && <Download className="w-3.5 h-3.5 shrink-0" />}
+        </a>
+
         {isCollapsed ? (
           <div className="flex flex-col items-center gap-2">
             <UserAvatar user={user} size="sm" />

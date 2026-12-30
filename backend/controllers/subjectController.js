@@ -10,6 +10,7 @@ export const getAllSubjects = async (req, res, next) => {
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: 'i' } },
+        { marathiName: { $regex: search, $options: 'i' } },
         { code: { $regex: search, $options: 'i' } }
       ];
     }
@@ -40,7 +41,7 @@ export const getAllSubjects = async (req, res, next) => {
 
 export const createSubject = async (req, res, next) => {
   try {
-    const { name, code, category, colorHex } = req.body;
+    const { name, marathiName, code, category, colorHex } = req.body;
 
     const existing = await Subject.findOne({ code: code.trim().toUpperCase() });
     if (existing) {
@@ -52,6 +53,7 @@ export const createSubject = async (req, res, next) => {
 
     const subject = await Subject.create({
       name: name.trim(),
+      marathiName: marathiName ? marathiName.trim() : undefined,
       code: code.trim().toUpperCase(),
       category: category || 'Core',
       colorHex: colorHex || '#4F46E5'

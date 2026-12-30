@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "VNRAJAPUR",
+    "slug": "vidyamandir-rajapur-portal",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/school-logo.png",
+    "scheme": "vidyamandir",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/school-logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0f172a"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.vidyamandirrajapur.portal"
+    },
+    "android": {
+      "package": "com.vidyamandirrajapur.portal",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/school-logo.png",
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-font",
+      "expo-asset"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
