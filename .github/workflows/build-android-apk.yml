@@ -121,15 +121,27 @@ jobs:
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || vars.EXPO_PUBLIC_API_URL || 'https://teacher-timetable-eight.vercel.app/api' }}
         run: npx expo prebuild --platform android --no-install --clean
 
-      - name: Configure release signing keystore (if GitHub Secrets are set)
+      - name: Configure release signing & auto-increment versionCode
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -e
+          # Auto-increment Android versionCode strictly on every workflow run so teachers can update in-place
+          node - <<'VC_EOF'
+          const fs = require('fs');
+          const p = 'android/app/build.gradle';
+          let g = fs.readFileSync(p, 'utf8');
+          const runNum = parseInt(process.env.RUN_NUMBER || '1', 10);
+          g = g.replace(/versionCode\s+\d+/, `versionCode ${runNum}`);
+          fs.writeFileSync(p, g, 'utf8');
+          console.log('Set Android versionCode =', runNum);
+          VC_EOF
+
           if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD}" ] && [ -n "${ANDROID_KEY_ALIAS}" ] && [ -n "${ANDROID_KEY_PASSWORD}" ]; then
             echo "Production signing secrets detected. Decoding keystore..."
             echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > android/app/release.keystore
@@ -190,7 +202,7 @@ jobs:
           ./gradlew --version
           ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Verify & prepare VNRAJAPUR.apk
+      - name: Verify APK signature & prepare VNRAJAPUR.apk
         shell: bash
         run: |
           set -e
@@ -200,6 +212,14 @@ jobs:
             ls -la android/app/build/outputs/apk/release/ || true
             exit 1
           fi
+
+          APKSIGNER="${ANDROID_HOME}/build-tools/35.0.0/apksigner"
+          if [ ! -x "${APKSIGNER}" ]; then
+            APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          fi
+          echo "Verifying APK signature with: ${APKSIGNER}"
+          "${APKSIGNER}" verify --print-certs "${SRC}"
+
           cp "${SRC}" ../VNRAJAPUR.apk
           ls -lh ../VNRAJAPUR.apk
           sha256sum ../VNRAJAPUR.apk
