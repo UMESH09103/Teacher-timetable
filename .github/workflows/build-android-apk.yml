@@ -16,7 +16,9 @@ permissions:
 
 jobs:
   build-android:
+    name: Build & Publish VNRAJAPUR.apk
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: mobile
@@ -38,33 +40,163 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Configure pre-installed Android SDK
+      - name: Configure & verify Android SDK (no setup-android wrapper)
+        shell: bash
         run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> $GITHUB_ENV
-          SDKMANAGER=$(command -v sdkmanager || ls /usr/local/lib/android/sdk/cmdline-tools/*/bin/sdkmanager | head -n 1)
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          set -e
+          ANDROID_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${ANDROID_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_ROOT}" >> "$GITHUB_ENV"
+          echo "${ANDROID_ROOT}/platform-tools" >> "$GITHUB_PATH"
+
+          echo "=== Runner Diagnostics ==="
+          java -version 2>&1 || true
+          node -v
+          npm -v
+          df -h / | tail -n 1
+          echo "ANDROID_ROOT=${ANDROID_ROOT}"
+          ls -la "${ANDROID_ROOT}/cmdline-tools" || true
+
+          # Prefer 'latest' cmdline-tools, fall back to highest versioned directory
+          if [ -x "${ANDROID_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="${ANDROID_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "${ANDROID_ROOT}/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
           fi
 
+          if [ -z "${SDKMANAGER}" ] || [ ! -x "${SDKMANAGER}" ]; then
+            echo "::error::sdkmanager not found under ${ANDROID_ROOT}/cmdline-tools"
+            exit 1
+          fi
+          echo "Using sdkmanager: ${SDKMANAGER}"
+          echo "SDKMANAGER_PATH=${SDKMANAGER}" >> "$GITHUB_ENV"
+
+          # Accept licenses cleanly (avoid pipefail failing on yes | SIGPIPE)
+          set +o pipefail
+          yes | "${SDKMANAGER}" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+
+          # Check & install only missing packages required by RN 0.79.6 / Expo SDK 53
+          MISSING=()
+          [ -d "${ANDROID_ROOT}/platform-tools" ] || MISSING+=("platform-tools")
+          [ -d "${ANDROID_ROOT}/platforms/android-35" ] || MISSING+=("platforms;android-35")
+          [ -d "${ANDROID_ROOT}/build-tools/35.0.0" ] || MISSING+=("build-tools;35.0.0")
+          [ -d "${ANDROID_ROOT}/ndk/27.1.12297006" ] || MISSING+=("ndk;27.1.12297006")
+
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "Installing missing Android SDK packages: ${MISSING[*]}"
+            "${SDKMANAGER}" --install "${MISSING[@]}"
+          else
+            echo "All required Android SDK packages are already installed."
+          fi
+
+          echo "=== Installed SDK Summary ==="
+          ls -1 "${ANDROID_ROOT}/platforms" || true
+          ls -1 "${ANDROID_ROOT}/build-tools" || true
+          ls -1 "${ANDROID_ROOT}/ndk" || true
+
       - name: Install mobile dependencies
-        run: npm ci || npm install
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci || npm install
+          else
+            npm install
+          fi
+
+      - name: Verify Expo & React Native config
+        shell: bash
+        run: |
+          node -e "const cfg = require('./app.json').expo; console.log('App Name:', cfg.name); console.log('Package ID:', cfg.android.package); console.log('Version:', cfg.version);"
 
       - name: Generate Android native project (Expo Prebuild)
+        shell: bash
         env:
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || vars.EXPO_PUBLIC_API_URL || 'https://teacher-timetable-eight.vercel.app/api' }}
         run: npx expo prebuild --platform android --no-install --clean
 
+      - name: Configure release signing keystore (if GitHub Secrets are set)
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -e
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD}" ] && [ -n "${ANDROID_KEY_ALIAS}" ] && [ -n "${ANDROID_KEY_PASSWORD}" ]; then
+            echo "Production signing secrets detected. Decoding keystore..."
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > android/app/release.keystore
+            {
+              echo ""
+              echo "MYAPP_UPLOAD_STORE_FILE=release.keystore"
+              echo "MYAPP_UPLOAD_KEY_ALIAS=${ANDROID_KEY_ALIAS}"
+              echo "MYAPP_UPLOAD_STORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}"
+              echo "MYAPP_UPLOAD_KEY_PASSWORD=${ANDROID_KEY_PASSWORD}"
+            } >> android/gradle.properties
+
+            # Wire upload signing config into android/app/build.gradle if generated with default block
+            node - <<'NODE_EOF'
+          const fs = require('fs');
+          const p = 'android/app/build.gradle';
+          let g = fs.readFileSync(p, 'utf8');
+          if (!g.includes('MYAPP_UPLOAD_STORE_FILE')) {
+            const uploadBlock = [
+              '',
+              '        release {',
+              "            if (project.hasProperty('MYAPP_UPLOAD_STORE_FILE')) {",
+              '                storeFile file(MYAPP_UPLOAD_STORE_FILE)',
+              '                storePassword MYAPP_UPLOAD_STORE_PASSWORD',
+              '                keyAlias MYAPP_UPLOAD_KEY_ALIAS',
+              '                keyPassword MYAPP_UPLOAD_KEY_PASSWORD',
+              '            }',
+              '        }'
+            ].join('\n');
+            g = g.replace(/signingConfigs\s*\{/, 'signingConfigs {' + uploadBlock);
+            g = g.replace(/(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/, '$1signingConfig signingConfigs.release');
+            fs.writeFileSync(p, g, 'utf8');
+          }
+          NODE_EOF
+            echo "Production upload signing configured."
+          else
+            echo "::warning::Signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) not configured. Building with Expo default signing. Add them to enable seamless in-place updates for teachers."
+          fi
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('mobile/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Build Android Release APK
+        shell: bash
         env:
           EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL || vars.EXPO_PUBLIC_API_URL || 'https://teacher-timetable-eight.vercel.app/api' }}
+          GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" -Dorg.gradle.daemon=false
         run: |
+          set -e
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew --version
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Prepare VNRAJAPUR.apk
-        run: cp android/app/build/outputs/apk/release/app-release.apk ../VNRAJAPUR.apk
+      - name: Verify & prepare VNRAJAPUR.apk
+        shell: bash
+        run: |
+          set -e
+          SRC="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "${SRC}" ]; then
+            echo "::error::Expected APK not found at ${SRC}"
+            ls -la android/app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          cp "${SRC}" ../VNRAJAPUR.apk
+          ls -lh ../VNRAJAPUR.apk
+          sha256sum ../VNRAJAPUR.apk
 
       - name: Upload APK as Workflow Artifact
         uses: actions/upload-artifact@v5
