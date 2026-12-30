@@ -52,7 +52,7 @@ export const findAvailableSubstituteTeachers = async ({
   const assignedSubs = await Substitution.find({
     date,
     periodNumber,
-    status: { $in: ['assigned', 'completed'] },
+    status: { $in: ['assigned', 'accepted', 'completed'] },
     substituteTeacherId: { $ne: null }
   }).select('substituteTeacherId');
   const assignedSubTeacherIds = new Set(
@@ -83,7 +83,7 @@ export const findAvailableSubstituteTeachers = async ({
       $match: {
         date,
         substituteTeacherId: { $in: candidateIds },
-        status: { $in: ['assigned', 'completed'] }
+        status: { $in: ['assigned', 'accepted', 'completed'] }
       }
     },
     { $group: { _id: '$substituteTeacherId', count: { $sum: 1 } } }

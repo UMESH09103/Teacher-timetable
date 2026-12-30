@@ -177,7 +177,14 @@ export default function TeacherMoreScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.userName}>{user?.name || t('शिक्षक', 'Teacher')}</Text>
-            <Text style={styles.userMeta}>{user?.email || user?.phone || ''}</Text>
+            <Text style={styles.userMeta}>
+              {user?.phone || user?.teacherId?.phone
+                ? `📞 ${user?.phone || user?.teacherId?.phone}`
+                : user?.email || ''}
+            </Text>
+            {user?.email && (user?.phone || user?.teacherId?.phone) ? (
+              <Text style={styles.userMeta}>{user.email}</Text>
+            ) : null}
           </View>
           <View style={styles.rolePill}>
             <Text style={styles.rolePillTxt}>{t('शिक्षक', 'Teacher')}</Text>

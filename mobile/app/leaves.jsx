@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { ConfirmModal } from '../src/components/ConfirmModal';
+import { DatePickerModal } from '../src/components/DatePickerModal';
 import { useAuth } from '../src/context/AuthContext';
 import { useLanguage } from '../src/context/LanguageContext';
 import { shareOnWhatsApp } from '../src/utils/shareUtils';
@@ -80,6 +81,7 @@ export default function LeavesScreen() {
   const [leaveType, setLeaveType] = useState('CL');
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
+  const [datePickerTarget, setDatePickerTarget] = useState(null); // 'filter' | 'from' | 'to' | null
   const [reason, setReason] = useState('');
 
   const fetchLeaves = useCallback(async () => {
@@ -273,7 +275,7 @@ export default function LeavesScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => setSelectedDate((d) => (d ? null : today))}
+            onPress={() => setDatePickerTarget('filter')}
             style={styles.dateCenter}
           >
             <Calendar size={14} color={colors.primary} />
@@ -489,11 +491,23 @@ export default function LeavesScreen() {
               ))}
             </View>
 
-            <Text style={styles.lbl}>{t('सुरुवात तारीख (YYYY-MM-DD)', 'From Date (YYYY-MM-DD)')}</Text>
-            <TextInput style={styles.input} value={fromDate} onChangeText={setFromDate} />
+            <Text style={styles.lbl}>{t('सुरुवात तारीख', 'From Date')}</Text>
+            <Pressable
+              onPress={() => setDatePickerTarget('from')}
+              style={[styles.input, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}
+            >
+              <Calendar size={15} color={colors.primary} />
+              <Text style={{ fontSize: 14, color: colors.slate900, fontWeight: '700' }}>{fromDate}</Text>
+            </Pressable>
 
-            <Text style={styles.lbl}>{t('शेवट तारीख (YYYY-MM-DD)', 'To Date (YYYY-MM-DD)')}</Text>
-            <TextInput style={styles.input} value={toDate} onChangeText={setToDate} />
+            <Text style={styles.lbl}>{t('शेवट तारीख', 'To Date')}</Text>
+            <Pressable
+              onPress={() => setDatePickerTarget('to')}
+              style={[styles.input, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}
+            >
+              <Calendar size={15} color={colors.primary} />
+              <Text style={{ fontSize: 14, color: colors.slate900, fontWeight: '700' }}>{toDate}</Text>
+            </Pressable>
 
             <Text style={styles.lbl}>{t('कारण', 'Reason')}</Text>
             <TextInput
@@ -519,6 +533,37 @@ export default function LeavesScreen() {
           </View>
         </View>
       </Modal>
+
+      <DatePickerModal
+        visible={!!datePickerTarget}
+        value={
+          datePickerTarget === 'from'
+            ? fromDate
+            : datePickerTarget === 'to'
+              ? toDate
+              : selectedDate || ''
+        }
+        title={
+          datePickerTarget === 'from'
+            ? t('सुरुवात तारीख निवडा', 'Select From Date')
+            : datePickerTarget === 'to'
+              ? t('शेवट तारीख निवडा', 'Select To Date')
+              : t('रजा तारीख निवडा', 'Filter by Date')
+        }
+        allowAll={datePickerTarget === 'filter'}
+        onSelect={(d) => {
+          if (datePickerTarget === 'from') {
+            setFromDate(d);
+            if (toDate < d) setToDate(d);
+          } else if (datePickerTarget === 'to') {
+            setToDate(d);
+          } else {
+            setSelectedDate(d);
+          }
+        }}
+        onSelectAll={() => setSelectedDate(null)}
+        onClose={() => setDatePickerTarget(null)}
+      />
 
       <ConfirmModal
         visible={!!confirmState}

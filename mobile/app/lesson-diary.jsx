@@ -28,6 +28,7 @@ import {
 } from 'lucide-react-native';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { ConfirmModal } from '../src/components/ConfirmModal';
+import { DatePickerModal } from '../src/components/DatePickerModal';
 import { useAuth } from '../src/context/AuthContext';
 import { useLanguage } from '../src/context/LanguageContext';
 import { exportLessonDiaryPdf } from '../src/utils/lessonPlanPdf';
@@ -89,6 +90,7 @@ export default function LessonDiaryScreen() {
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
 
   const dayNameEn = getEnglishDayName(selectedDate);
   const dayLabel = isMarathi ? DAY_NAMES_MARATHI[dayNameEn] || dayNameEn : dayNameEn;
@@ -226,47 +228,57 @@ export default function LessonDiaryScreen() {
   };
 
   const handleDownloadDatePdf = async () => {
-    const rows = isPrincipal
-      ? entries.map((e) => {
-          const tm = timings.find((tItem) => tItem.period === Number(e.periodNumber));
-          return {
-            periodNumber: e.periodNumber,
-            timeSlot: e.timeSlot || (tm ? `${tm.startTime} ते ${tm.endTime}` : '-'),
-            className: formatClassName(e.classId),
-            subjectName: e.subjectId?.marathiName || e.subjectId?.name || '-',
-            teacherName: e.teacherId?.name || '-',
-            topic: e.topic,
-            subTopic: e.subTopic,
-            learningOutcomes: e.learningOutcomes,
-            teacherActivity: e.teacherActivity,
-            studentActivity: e.studentActivity,
-            teachingMaterials: e.teachingMaterials,
-            assessment: e.assessment,
-            homework: e.homework
-          };
-        })
-      : dayPeriods.map((pItem) => {
-          const pNum = Number(pItem.periodNumber);
-          const e = entryByPeriod.get(pNum);
-          const tm = timings.find((tItem) => tItem.period === pNum);
-          return {
-            periodNumber: pNum,
-            timeSlot: e?.timeSlot || (tm ? `${tm.startTime} ते ${tm.endTime}` : '-'),
-            className: formatClassName(pItem.classId),
-            subjectName: pItem.subjectId?.marathiName || pItem.subjectId?.name || '-',
-            topic: e?.topic || '-',
-            subTopic: e?.subTopic || '',
-            learningOutcomes: e?.learningOutcomes || '',
-            teacherActivity: e?.teacherActivity || '',
-            studentActivity: e?.studentActivity || '',
-            teachingMaterials: e?.teachingMaterials || '',
-            assessment: e?.assessment || '',
-            homework: e?.homework || ''
-          };
-        });
+    const mapEntryRow = (e, fallbackClass, fallbackSubject) => {
+      const pNum = Number(e?.periodNumber || 0);
+      const tm = timings.find((tItem) => tItem.period === pNum);
+      return {
+        periodNumber: pNum || '-',
+        timeSlot: e?.timeSlot || (tm ? `${tm.startTime} ते ${tm.endTime}` : '-'),
+        className: formatClassName(e?.classId) !== '-' ? formatClassName(e?.classId) : fallbackClass,
+        subjectName: e?.subjectId?.marathiName || e?.subjectId?.name || fallbackSubject || '-',
+        teacherName: e?.teacherId?.name || '-',
+        topic: e?.topic || e?.topicTaught || '-',
+        subTopic: e?.subTopic || '',
+        learningOutcomes: e?.learningOutcomes || '',
+        teacherActivity: e?.teacherActivity || '',
+        studentActivity: e?.studentActivity || '',
+        teachingMaterials: e?.teachingMaterials || '',
+        assessment: e?.assessment || '',
+        homework: e?.homework || ''
+      };
+    };
+
+    let rows = [];
+    if (isPrincipal) {
+      rows = entries.map((e) => mapEntryRow(e, '-', '-'));
+    } else if (dayPeriods.length > 0) {
+      rows = dayPeriods.map((pItem) => {
+        const pNum = Number(pItem.periodNumber);
+        const e = entryByPeriod.get(pNum);
+        const tm = timings.find((tItem) => tItem.period === pNum);
+        return mapEntryRow(
+          e || { periodNumber: pNum, timeSlot: tm ? `${tm.startTime} ते ${tm.endTime}` : '-' },
+          formatClassName(pItem.classId),
+          pItem.subjectId?.marathiName || pItem.subjectId?.name || '-'
+        );
+      });
+      // Also include any saved entry whose period wasn't in dayPeriods
+      const seen = new Set(dayPeriods.map((p) => Number(p.periodNumber)));
+      entries.forEach((e) => {
+        if (!seen.has(Number(e.periodNumber))) {
+          rows.push(mapEntryRow(e, '-', '-'));
+        }
+      });
+      rows.sort((a, b) => Number(a.periodNumber) - Number(b.periodNumber));
+    } else {
+      rows = entries.map((e) => mapEntryRow(e, '-', '-'));
+    }
 
     if (!rows.length) {
-      Alert.alert(t('माहिती नाही', 'No Data'), t('या तारखेसाठी PDF डाउनलोड करण्यासाठी कोणतीही नोंद उपलब्ध नाही.', 'No lesson diary records found for this date.'));
+      Alert.alert(
+        t('माहिती नाही', 'No Data'),
+        t('या तारखेसाठी PDF डाउनलोड करण्यासाठी कोणतीही नोंद उपलब्ध नाही.', 'No lesson diary records found for this date.')
+      );
       return;
     }
 
@@ -336,15 +348,13 @@ export default function LessonDiaryScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => {
-              if (isPrincipal) setShowAllDates((v) => !v);
-            }}
+            onPress={() => setDatePickerOpen(true)}
             style={styles.dateCenter}
           >
             <Calendar size={14} color={colors.primary} />
             <Text style={styles.dateBarTxt}>
               {isPrincipal && showAllDates
-                ? t('सर्व तारखा (All Dates)', 'All Dates')
+                ? t('सर्व तारखा', 'All Dates')
                 : `${selectedDate} • ${dayLabel}`}
             </Text>
           </Pressable>
@@ -630,6 +640,19 @@ export default function LessonDiaryScreen() {
           </View>
         </View>
       </Modal>
+
+      <DatePickerModal
+        visible={datePickerOpen}
+        value={showAllDates ? '' : selectedDate}
+        title={t('टाचण वही तारीख निवडा', 'Select Lesson Diary Date')}
+        allowAll={isPrincipal}
+        onSelect={(d) => {
+          setShowAllDates(false);
+          setSelectedDate(d);
+        }}
+        onSelectAll={() => setShowAllDates(true)}
+        onClose={() => setDatePickerOpen(false)}
+      />
 
       <ConfirmModal
         visible={!!deleteTargetId}

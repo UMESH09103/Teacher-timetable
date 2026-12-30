@@ -73,6 +73,13 @@ export default function SubstitutionsScreen() {
   const [assigningId, setAssigningId] = useState(null);
   const [cancelTargetId, setCancelTargetId] = useState(null);
   const [canceling, setCanceling] = useState(false);
+  const [statusBusyKey, setStatusBusyKey] = useState(null);
+  const [statusModal, setStatusModal] = useState({
+    visible: false,
+    phase: 'processing', // 'processing' | 'success'
+    action: 'accepted',
+    label: ''
+  });
 
   const fetchSubs = useCallback(async () => {
     try {
@@ -225,12 +232,40 @@ export default function SubstitutionsScreen() {
     }
   };
 
-  const handleStatus = async (id, status) => {
+  const handleStatus = async (subOrId, status) => {
+    const id = typeof subOrId === 'object' ? subOrId._id : subOrId;
+    const pShort = isMarathi ? 'तास ' : 'P';
+    const label =
+      typeof subOrId === 'object'
+        ? `${pShort}${subOrId.periodNumber} • ${formatClassLabel(subOrId.classId, isMarathi)}`
+        : '';
+
+    setStatusBusyKey(`${id}_${status}`);
+    setStatusModal({
+      visible: true,
+      phase: 'processing',
+      action: status,
+      label
+    });
+
     try {
-      await api.put(`/substitutions/${id}/status`, { status });
-      fetchSubs();
+      const res = await api.put(`/substitutions/${id}/status`, { status });
+      if (res.data?.success) {
+        await fetchSubs();
+        setStatusModal({
+          visible: true,
+          phase: 'success',
+          action: status,
+          label
+        });
+      } else {
+        setStatusModal((prev) => ({ ...prev, visible: false }));
+      }
     } catch (err) {
+      setStatusModal((prev) => ({ ...prev, visible: false }));
       Alert.alert(t('त्रुटी', 'Error'), err.response?.data?.message || 'Status update failed');
+    } finally {
+      setStatusBusyKey(null);
     }
   };
 
@@ -479,20 +514,56 @@ export default function SubstitutionsScreen() {
                   <View style={styles.actionRow}>
                     {stKey === 'assigned' ? (
                       <Pressable
-                        onPress={() => handleStatus(sub._id, 'accepted')}
-                        style={[styles.primaryAct, { flex: 1, backgroundColor: colors.sky }]}
+                        disabled={!!statusBusyKey}
+                        onPress={() => handleStatus(sub, 'accepted')}
+                        style={({ pressed }) => [
+                          styles.primaryAct,
+                          { flex: 1, backgroundColor: colors.sky },
+                          statusBusyKey && { opacity: 0.7 },
+                          pressed && { opacity: 0.9 }
+                        ]}
                       >
-                        <CheckCircle2 size={14} color={colors.white} />
-                        <Text style={styles.primaryActTxt}>{t('स्वीकारा', 'Accept')}</Text>
+                        {statusBusyKey === `${sub._id}_accepted` ? (
+                          <>
+                            <ActivityIndicator size="small" color={colors.white} />
+                            <Text style={styles.primaryActTxt}>{t('प्रक्रिया सुरू...', 'Processing...')}</Text>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 size={14} color={colors.white} />
+                            <Text style={styles.primaryActTxt}>{t('स्वीकारा', 'Accept')}</Text>
+                          </>
+                        )}
                       </Pressable>
+                    ) : null}
+                    {stKey === 'accepted' ? (
+                      <View style={styles.acceptedChip}>
+                        <CheckCircle2 size={14} color="#059669" />
+                        <Text style={styles.acceptedChipTxt}>{t('स्वीकारले', 'Accepted')}</Text>
+                      </View>
                     ) : null}
                     {stKey === 'assigned' || stKey === 'accepted' ? (
                       <Pressable
-                        onPress={() => handleStatus(sub._id, 'completed')}
-                        style={[styles.primaryAct, { flex: 1, backgroundColor: '#059669' }]}
+                        disabled={!!statusBusyKey}
+                        onPress={() => handleStatus(sub, 'completed')}
+                        style={({ pressed }) => [
+                          styles.primaryAct,
+                          { flex: 1, backgroundColor: '#059669' },
+                          statusBusyKey && { opacity: 0.7 },
+                          pressed && { opacity: 0.9 }
+                        ]}
                       >
-                        <CheckCircle2 size={14} color={colors.white} />
-                        <Text style={styles.primaryActTxt}>{t('पूर्ण नोंदवा', 'Complete')}</Text>
+                        {statusBusyKey === `${sub._id}_completed` ? (
+                          <>
+                            <ActivityIndicator size="small" color={colors.white} />
+                            <Text style={styles.primaryActTxt}>{t('प्रक्रिया सुरू...', 'Processing...')}</Text>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 size={14} color={colors.white} />
+                            <Text style={styles.primaryActTxt}>{t('पूर्ण नोंदवा', 'Complete')}</Text>
+                          </>
+                        )}
                       </Pressable>
                     ) : null}
                     <Pressable onPress={() => shareOne(sub)} style={styles.iconAct}>
@@ -567,6 +638,79 @@ export default function SubstitutionsScreen() {
                 })
               )}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Designed Processing -> Accepted / Completed Modal */}
+      <Modal
+        visible={statusModal.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (statusModal.phase === 'success') {
+            setStatusModal((prev) => ({ ...prev, visible: false }));
+          }
+        }}
+      >
+        <View style={styles.feedbackBg}>
+          <View style={styles.feedbackCard}>
+            {statusModal.phase === 'processing' ? (
+              <>
+                <View style={styles.feedbackSpinnerRing}>
+                  <ActivityIndicator size="large" color={colors.primary} />
+                </View>
+                <Text style={styles.feedbackTitle}>
+                  {t('प्रक्रिया सुरू आहे...', 'Processing...')}
+                </Text>
+                <Text style={styles.feedbackSub}>
+                  {statusModal.action === 'accepted'
+                    ? t('बदली तास स्वीकारला जात आहे, कृपया थांबा.', 'Accepting substitution class, please wait.')
+                    : t('तास पूर्ण नोंदवला जात आहे, कृपया थांबा.', 'Marking class as completed, please wait.')}
+                </Text>
+                {statusModal.label ? (
+                  <View style={styles.feedbackPill}>
+                    <Text style={styles.feedbackPillTxt}>{statusModal.label}</Text>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <View style={styles.feedbackSuccessOuter}>
+                  <View style={styles.feedbackSuccessInner}>
+                    <CheckCircle2 size={34} color="#059669" strokeWidth={2.4} />
+                  </View>
+                </View>
+                <Text style={styles.feedbackSuccessTitle}>
+                  {statusModal.action === 'accepted'
+                    ? t('स्वीकारले!', 'Accepted!')
+                    : t('पूर्ण झाले!', 'Completed!')}
+                </Text>
+                <Text style={styles.feedbackSub}>
+                  {statusModal.action === 'accepted'
+                    ? t(
+                        'आपण हा बदली तास यशस्वीरित्या स्वीकारला आहे.',
+                        'You have accepted this substitution class successfully.'
+                      )
+                    : t(
+                        'हा बदली तास यशस्वीरित्या पूर्ण म्हणून नोंदवला आहे.',
+                        'This substitution class has been marked as completed.'
+                      )}
+                </Text>
+                {statusModal.label ? (
+                  <View style={styles.feedbackSuccessPill}>
+                    <CheckCircle2 size={13} color="#047857" />
+                    <Text style={styles.feedbackSuccessPillTxt}>{statusModal.label}</Text>
+                  </View>
+                ) : null}
+                <Pressable
+                  onPress={() => setStatusModal((prev) => ({ ...prev, visible: false }))}
+                  style={({ pressed }) => [styles.feedbackOkBtn, pressed && { opacity: 0.9 }]}
+                >
+                  <Text style={styles.feedbackOkTxt}>{t('ठीक आहे', 'Done')}</Text>
+                </Pressable>
+              </>
+            )}
           </View>
         </View>
       </Modal>
@@ -716,5 +860,107 @@ const styles = StyleSheet.create({
   candName: { fontSize: 14, fontWeight: '800', color: colors.slate900 },
   candMeta: { fontSize: 11.5, color: '#047857', fontWeight: '600', marginTop: 2 },
   assignPill: { backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
-  assignPillTxt: { fontSize: 12, fontWeight: '800', color: colors.white }
+  assignPillTxt: { fontSize: 12, fontWeight: '800', color: colors.white },
+
+  acceptedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 9
+  },
+  acceptedChipTxt: { fontSize: 12, fontWeight: '800', color: '#047857' },
+
+  /* Designed Processing -> Success Modal */
+  feedbackBg: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.52)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24
+  },
+  feedbackCard: {
+    width: '100%',
+    maxWidth: 320,
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    paddingVertical: 26,
+    paddingHorizontal: 22,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    elevation: 10,
+    shadowColor: '#0f172a',
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 }
+  },
+  feedbackSpinnerRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#eef2ff',
+    borderWidth: 1.5,
+    borderColor: '#c7d2fe',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14
+  },
+  feedbackSuccessOuter: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: '#ecfdf5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14
+  },
+  feedbackSuccessInner: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#d1fae5',
+    borderWidth: 1.5,
+    borderColor: '#6ee7b7',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  feedbackTitle: { fontSize: 17, fontWeight: '900', color: colors.slate900, textAlign: 'center' },
+  feedbackSuccessTitle: { fontSize: 20, fontWeight: '900', color: '#047857', textAlign: 'center' },
+  feedbackSub: { fontSize: 13, fontWeight: '600', color: colors.slate600, textAlign: 'center', marginTop: 6, lineHeight: 19 },
+  feedbackPill: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginTop: 12
+  },
+  feedbackPillTxt: { fontSize: 12, fontWeight: '800', color: colors.slate700 },
+  feedbackSuccessPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginTop: 12
+  },
+  feedbackSuccessPillTxt: { fontSize: 12, fontWeight: '800', color: '#047857' },
+  feedbackOkBtn: {
+    width: '100%',
+    backgroundColor: '#059669',
+    borderRadius: 13,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 18
+  },
+  feedbackOkTxt: { fontSize: 14, fontWeight: '900', color: colors.white }
 });

@@ -125,7 +125,9 @@ export const assignSubstitute = async (req, res, next) => {
     // Update parent absence status if all its periods are covered
     if (sub.absenceId) {
       const allSubsForAbsence = await Substitution.find({ absenceId: sub.absenceId });
-      const allAssigned = allSubsForAbsence.every((s) => s.status === 'assigned' || s.status === 'completed');
+      const allAssigned = allSubsForAbsence.every((s) =>
+        ['assigned', 'accepted', 'completed'].includes(s.status)
+      );
       await TeacherAbsence.findByIdAndUpdate(sub.absenceId, {
         status: allAssigned ? 'covered' : 'partial'
       });

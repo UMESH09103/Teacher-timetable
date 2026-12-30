@@ -23,10 +23,12 @@ import {
   CalendarOff,
   BookMarked,
   Megaphone,
-  Bell
+  Bell,
+  LogOut
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { useLanguage } from '../../src/context/LanguageContext';
+import { ConfirmModal } from '../../src/components/ConfirmModal';
 import {
   getTodayDayName,
   DAY_NAMES_MARATHI,
@@ -47,13 +49,20 @@ const formatClassName = (clsObj) => {
 };
 
 export default function TeacherHomeScreen() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { t, isMarathi } = useLanguage();
   const router = useRouter();
 
   const [schedule, setSchedule] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+
+  const confirmLogout = async () => {
+    setLogoutOpen(false);
+    await logout();
+    router.replace('/login');
+  };
 
   const teacherId =
     (typeof user?.teacherId === 'object' ? user?.teacherId?._id : user?.teacherId) || null;
@@ -159,10 +168,20 @@ export default function TeacherHomeScreen() {
                 resizeMode="contain"
               />
             </View>
-            <View style={styles.heroDatePill}>
-              <Text style={styles.heroDateText}>
-                {isMarathi ? DAY_NAMES_MARATHI[todayName] : todayName} • {todayDateStr}
-              </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={styles.heroDatePill}>
+                <Text style={styles.heroDateText}>
+                  {isMarathi ? DAY_NAMES_MARATHI[todayName] : todayName} • {todayDateStr}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setLogoutOpen(true)}
+                style={({ pressed }) => [styles.profileBtn, pressed && { opacity: 0.75 }]}
+                hitSlop={8}
+                accessibilityLabel={t('लॉगआउट', 'Logout')}
+              >
+                <LogOut size={19} color="#fecdd3" strokeWidth={2.2} />
+              </Pressable>
             </View>
           </View>
 
@@ -306,6 +325,17 @@ export default function TeacherHomeScreen() {
           </View>
         )}
       </ScrollView>
+
+      <ConfirmModal
+        visible={logoutOpen}
+        variant="logout"
+        title={t('लॉगआउट करायचे का?', 'Sign out?')}
+        message={t('आपण खात्रीने बाहेर पडू इच्छिता का?', 'Are you sure you want to log out of your account?')}
+        cancelText={t('रद्द करा', 'Cancel')}
+        confirmText={t('लॉगआउट', 'Sign Out')}
+        onCancel={() => setLogoutOpen(false)}
+        onConfirm={confirmLogout}
+      />
     </SafeAreaView>
   );
 }
@@ -346,6 +376,16 @@ const styles = StyleSheet.create({
     borderRadius: 999
   },
   heroDateText: { fontSize: 11.5, fontWeight: '700', color: '#fde68a' },
+  profileBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   heroGreeting: { fontSize: 13, color: '#cbd5e1', fontWeight: '600' },
   heroName: { fontSize: 23, fontWeight: '900', color: colors.white, marginTop: 2 },
   heroSub: { fontSize: 11.5, color: '#a5b4fc', marginTop: 4, fontWeight: '600' },

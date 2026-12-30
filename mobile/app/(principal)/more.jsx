@@ -243,7 +243,14 @@ export default function PrincipalMoreScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{user?.name || t('मुख्याध्यापक', 'Principal')}</Text>
-            <Text style={styles.meta}>{user?.email || user?.phone || ''}</Text>
+            <Text style={styles.meta}>
+              {user?.phone || user?.teacherId?.phone
+                ? `📞 ${user?.phone || user?.teacherId?.phone}`
+                : user?.email || ''}
+            </Text>
+            {user?.email && (user?.phone || user?.teacherId?.phone) ? (
+              <Text style={styles.meta}>{user.email}</Text>
+            ) : null}
           </View>
           <View style={styles.rolePill}>
             <Text style={styles.rolePillTxt}>{t('प्रशासक', 'Admin')}</Text>

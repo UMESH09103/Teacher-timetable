@@ -128,7 +128,7 @@ export const checkSubstituteConflict = async ({
     date,
     periodNumber,
     substituteTeacherId,
-    status: { $in: ['assigned', 'completed'] }
+    status: { $in: ['assigned', 'accepted', 'completed'] }
   };
   if (excludeSubstitutionId) {
     subQuery._id = { $ne: excludeSubstitutionId };

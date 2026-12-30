@@ -25,6 +25,7 @@ import {
   Users
 } from 'lucide-react-native';
 import { ScreenHeader } from '../src/components/ScreenHeader';
+import { DatePickerModal } from '../src/components/DatePickerModal';
 import { useAuth } from '../src/context/AuthContext';
 import { useLanguage } from '../src/context/LanguageContext';
 import { shareOnWhatsApp } from '../src/utils/shareUtils';
@@ -388,30 +389,14 @@ export default function MarkAttendanceScreen() {
         )}
       </ScrollView>
 
-      {/* Manual Date Jump Modal */}
-      <Modal visible={dateModalOpen} transparent animationType="fade">
-        <View style={styles.modalBg}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{t('तारीख निवडा', 'Select Date')}</Text>
-            <Text style={styles.modalSub}>{t('उदा. 2026-12-30 (YYYY-MM-DD)', 'Format: YYYY-MM-DD')}</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={manualDate}
-              onChangeText={setManualDate}
-              placeholder="2026-12-30"
-              autoFocus
-            />
-            <View style={styles.modalBtns}>
-              <Pressable onPress={() => setDateModalOpen(false)} style={styles.cancelBtn}>
-                <Text style={styles.cancelTxt}>{t('रद्द', 'Cancel')}</Text>
-              </Pressable>
-              <Pressable onPress={applyManualDate} style={styles.applyBtn}>
-                <Text style={styles.applyTxt}>{t('पहा', 'View')}</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* Interactive Calendar Date Picker */}
+      <DatePickerModal
+        visible={dateModalOpen}
+        value={selectedDate}
+        title={t('हजेरी तारीख निवडा', 'Select Attendance Date')}
+        onSelect={(d) => setSelectedDate(d)}
+        onClose={() => setDateModalOpen(false)}
+      />
     </SafeAreaView>
   );
 }

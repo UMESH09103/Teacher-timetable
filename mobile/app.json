@@ -17,6 +17,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.vidyamandirrajapur.portal"
     },
+    "androidStatusBar": {
+      "barStyle": "dark-content",
+      "backgroundColor": "#f8fafc"
+    },
     "android": {
       "package": "com.vidyamandirrajapur.portal",
       "adaptiveIcon": {

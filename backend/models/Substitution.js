@@ -48,7 +48,7 @@ const substitutionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'assigned', 'completed', 'cancelled'],
+      enum: ['pending', 'assigned', 'accepted', 'completed', 'cancelled'],
       default: 'pending'
     },
     remarks: {

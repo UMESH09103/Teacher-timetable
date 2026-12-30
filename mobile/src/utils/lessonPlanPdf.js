@@ -45,7 +45,7 @@ export const exportLessonDiaryPdf = async ({ date, dayLabel, teacherName, isPrin
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     body {
-      font-family: 'Noto Sans Devanagari', Arial, sans-serif;
+      font-family: 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Lohit Devanagari', sans-serif;
       color: #0f172a;
       font-size: 9.5px;
       margin: 0;
@@ -149,16 +149,39 @@ export const exportLessonDiaryPdf = async ({ date, dayLabel, teacherName, isPrin
 </body>
 </html>`;
 
-  const { uri } = await Print.printToFileAsync({ html });
-  const canShare = await Sharing.isAvailableAsync();
-  if (canShare) {
-    await Sharing.shareAsync(uri, {
-      mimeType: 'application/pdf',
-      dialogTitle: `Tachan_Vahi_${date}.pdf`,
-      UTI: 'com.adobe.pdf'
+  const safeDate = String(date || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
+
+  // Explicit A4 landscape dimensions in PDF points (72 DPI): 842 x 595
+  let uri = null;
+  try {
+    const result = await Print.printToFileAsync({
+      html,
+      width: 842,
+      height: 595,
+      base64: false
     });
-  } else {
-    await Print.printAsync({ html });
+    uri = result?.uri || null;
+  } catch (fileErr) {
+    console.warn('printToFileAsync failed, falling back to printAsync:', fileErr?.message);
   }
+
+  if (uri) {
+    try {
+      const canShare = await Sharing.isAvailableAsync();
+      if (canShare) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: `Tachan_Vahi_${safeDate}.pdf`,
+          UTI: 'com.adobe.pdf'
+        });
+        return uri;
+      }
+    } catch (shareErr) {
+      console.warn('shareAsync failed, falling back to printAsync:', shareErr?.message);
+    }
+  }
+
+  // Reliable Android fallback: opens native Preview / "Save as PDF" dialog
+  await Print.printAsync({ html });
   return uri;
 };
