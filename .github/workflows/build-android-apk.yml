@@ -17,7 +17,7 @@ permissions:
 jobs:
   build-android:
     name: Build & Publish VNRAJAPUR.apk
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
       run:
@@ -71,10 +71,16 @@ jobs:
           echo "Using sdkmanager: ${SDKMANAGER}"
           echo "SDKMANAGER_PATH=${SDKMANAGER}" >> "$GITHUB_ENV"
 
-          # Accept licenses cleanly (avoid pipefail failing on yes | SIGPIPE)
+          # Accept Android SDK licenses and verify license directory exists
           set +o pipefail
-          yes | "${SDKMANAGER}" --licenses > /dev/null 2>&1 || true
+          yes | "${SDKMANAGER}" --licenses || true
           set -o pipefail
+          if [ ! -d "${ANDROID_ROOT}/licenses" ] || [ -z "$(ls -A "${ANDROID_ROOT}/licenses" 2>/dev/null)" ]; then
+            echo "::error::Android SDK licenses directory is missing or empty at ${ANDROID_ROOT}/licenses"
+            exit 1
+          fi
+          echo "Verified Android SDK licenses:"
+          ls -1 "${ANDROID_ROOT}/licenses"
 
           # Check & install only missing packages required by RN 0.79.6 / Expo SDK 53
           MISSING=()
