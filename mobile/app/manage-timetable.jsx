@@ -518,7 +518,7 @@ export default function ManageTimetableScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   container: { padding: 14, paddingBottom: 36 },
   pickerLbl: { fontSize: 11, fontWeight: '800', color: colors.slate500, marginBottom: 6, marginLeft: 2, textTransform: 'uppercase' },
   chipRow: { gap: 7, paddingBottom: 10 },

@@ -14,7 +14,46 @@ import {
 } from '@expo-google-fonts/noto-sans-devanagari';
 import { AuthProvider } from '../src/context/AuthContext';
 import { LanguageProvider } from '../src/context/LanguageContext';
+import { ThemeProvider, useAppTheme } from '../src/context/ThemeContext';
 import { applyMarathiFont } from '../src/utils/applyMarathiFont';
+
+function AppShell() {
+  const { isDark, colors } = useAppTheme();
+  return (
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.bg} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: 'slide_from_right',
+          contentStyle: { backgroundColor: colors.bg }
+        }}
+      >
+        <Stack.Screen name="index" options={{ animation: 'fade' }} />
+        <Stack.Screen name="login" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(teacher)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(principal)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="leaves" />
+        <Stack.Screen name="substitutions" />
+        <Stack.Screen name="substitution-detail" />
+        <Stack.Screen name="lesson-diary" />
+        <Stack.Screen name="circulars" />
+        <Stack.Screen name="category-strength" />
+        <Stack.Screen name="mark-attendance" />
+        <Stack.Screen name="mid-day-meal" />
+        <Stack.Screen name="committees" />
+        <Stack.Screen name="change-password" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="teachers" />
+        <Stack.Screen name="manage-timetable" />
+        <Stack.Screen name="period-timings" />
+        <Stack.Screen name="manage-classes" />
+        <Stack.Screen name="manage-subjects" />
+        <Stack.Screen name="teacher-timetable" />
+      </Stack>
+    </>
+  );
+}
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -46,34 +85,13 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <LanguageProvider>
-        <AuthProvider>
-          <StatusBar style="dark" backgroundColor="#f8fafc" />
-          <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
-            <Stack.Screen name="index" options={{ animation: 'fade' }} />
-            <Stack.Screen name="login" options={{ animation: 'fade' }} />
-            <Stack.Screen name="(teacher)" options={{ animation: 'fade' }} />
-            <Stack.Screen name="(principal)" options={{ animation: 'fade' }} />
-            <Stack.Screen name="leaves" />
-            <Stack.Screen name="substitutions" />
-            <Stack.Screen name="substitution-detail" />
-            <Stack.Screen name="lesson-diary" />
-            <Stack.Screen name="circulars" />
-            <Stack.Screen name="category-strength" />
-            <Stack.Screen name="mark-attendance" />
-            <Stack.Screen name="mid-day-meal" />
-            <Stack.Screen name="committees" />
-            <Stack.Screen name="change-password" />
-            <Stack.Screen name="notifications" />
-            <Stack.Screen name="teachers" />
-            <Stack.Screen name="manage-timetable" />
-            <Stack.Screen name="period-timings" />
-            <Stack.Screen name="manage-classes" />
-            <Stack.Screen name="manage-subjects" />
-            <Stack.Screen name="teacher-timetable" />
-          </Stack>
-        </AuthProvider>
-      </LanguageProvider>
+      <ThemeProvider>
+        <LanguageProvider>
+          <AuthProvider>
+            <AppShell />
+          </AuthProvider>
+        </LanguageProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

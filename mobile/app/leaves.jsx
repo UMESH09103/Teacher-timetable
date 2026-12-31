@@ -22,7 +22,9 @@ import {
   Share2,
   Calendar,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  FileDown,
+  Download
 } from 'lucide-react-native';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { ConfirmModal } from '../src/components/ConfirmModal';
@@ -30,6 +32,7 @@ import { DatePickerModal } from '../src/components/DatePickerModal';
 import { useAuth } from '../src/context/AuthContext';
 import { useLanguage } from '../src/context/LanguageContext';
 import { shareOnWhatsApp } from '../src/utils/shareUtils';
+import { downloadLeavePdf } from '../src/utils/leavePdf';
 import { formatLocalDateStr, DAY_NAMES_MARATHI } from '../src/constants';
 import { colors } from '../src/theme/colors';
 import api from '../src/services/api';
@@ -49,10 +52,10 @@ const getDayLabel = (dateStr, isMarathi) => {
 };
 
 const LEAVE_TYPES = [
-  { key: 'CL', mr: 'किरकोळ (CL)', en: 'Casual (CL)' },
-  { key: 'ML', mr: 'वैद्यकीय (ML)', en: 'Medical (ML)' },
-  { key: 'EL', mr: 'अर्जित (EL)', en: 'Earned (EL)' },
-  { key: 'DL', mr: 'कर्तव्य (DL)', en: 'Duty (DL)' }
+  { key: 'CL', mr: 'किरकोळ', en: 'CL' },
+  { key: 'ML', mr: 'वैद्यकीय', en: 'ML' },
+  { key: 'EL', mr: 'अर्जित', en: 'EL' },
+  { key: 'DL', mr: 'कर्तव्य', en: 'DL' }
 ];
 
 const STATUS_META = {
@@ -77,8 +80,44 @@ export default function LeavesScreen() {
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmState, setConfirmState] = useState(null);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const dateKey = selectedDate || 'all-dates';
+      const dateLabel = selectedDate
+        ? `${selectedDate} (${getDayLabel(selectedDate, isMarathi)})`
+        : t('सर्व तारखा', 'All Dates');
+      const result = await downloadLeavePdf({
+        dateKey,
+        dateLabel,
+        leaves: filteredLeaves,
+        isMarathi
+      });
+      setPdfModalOpen(false);
+      if (result?.savedDirectly) {
+        Alert.alert(
+          t('डाउनलोड पूर्ण!', 'Download Complete!'),
+          t(
+            `${result.fileName} फाईल तुमच्या मोबाईलमध्ये यशस्वीरित्या सेव्ह झाली आहे.`,
+            `${result.fileName} has been saved to your selected Downloads folder.`
+          )
+        );
+      }
+    } catch (err) {
+      Alert.alert(
+        t('PDF त्रुटी', 'PDF Error'),
+        err?.message || t('PDF डाउनलोड करता आले नाही.', 'Failed to download PDF.')
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const [leaveType, setLeaveType] = useState('CL');
+  const [dayMode, setDayMode] = useState('full'); // 'full' | 'firstHalf' | 'secondHalf'
   const [fromDate, setFromDate] = useState(today);
   const [toDate, setToDate] = useState(today);
   const [datePickerTarget, setDatePickerTarget] = useState(null); // 'filter' | 'from' | 'to' | null
@@ -132,7 +171,16 @@ export default function LeavesScreen() {
       Alert.alert(t('त्रुटी', 'Required'), t('कृपया रजेचे कारण लिहा.', 'Please enter a reason.'));
       return;
     }
-    if (fromDate > toDate) {
+    const isHalf = dayMode === 'firstHalf' || dayMode === 'secondHalf';
+    const effectiveToDate = isHalf ? fromDate : toDate;
+    const affectedPeriods =
+      dayMode === 'firstHalf'
+        ? [1, 2, 3, 4]
+        : dayMode === 'secondHalf'
+          ? [5, 6, 7, 8]
+          : [1, 2, 3, 4, 5, 6, 7, 8];
+
+    if (fromDate > effectiveToDate) {
       Alert.alert(t('त्रुटी', 'Invalid Dates'), t('शेवट तारीख सुरुवातीपेक्षा आधी असू शकत नाही.', 'End date cannot be earlier than start date.'));
       return;
     }
@@ -141,11 +189,13 @@ export default function LeavesScreen() {
       const res = await api.post('/leaves', {
         leaveType,
         fromDate,
-        toDate,
+        toDate: effectiveToDate,
+        affectedPeriods,
         reason: reason.trim()
       });
       if (res.data?.success) {
         setModalOpen(false);
+        setDayMode('full');
         setReason('');
         fetchLeaves();
         Alert.alert(t('यशस्वी!', 'Submitted!'), t('रजा अर्ज प्राचार्यांकडे पाठवला आहे.', 'Leave request submitted for approval.'));
@@ -244,11 +294,20 @@ export default function LeavesScreen() {
             : `${counts.all} ${t('नोंदी', 'requests')}`
         }
         right={
-          !isPrincipal ? (
-            <Pressable onPress={() => setModalOpen(true)} style={styles.addBtn}>
-              <Plus size={18} color={colors.white} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              onPress={() => setPdfModalOpen(true)}
+              style={styles.pdfIconBtn}
+              accessibilityLabel={t('PDF डाउनलोड', 'Download PDF')}
+            >
+              <FileDown size={18} color={colors.primary} />
             </Pressable>
-          ) : null
+            {!isPrincipal ? (
+              <Pressable onPress={() => setModalOpen(true)} style={styles.addBtn}>
+                <Plus size={18} color={colors.white} />
+              </Pressable>
+            ) : null}
+          </View>
         }
       />
 
@@ -484,14 +543,44 @@ export default function LeavesScreen() {
                   onPress={() => setLeaveType(lt.key)}
                   style={[styles.typeChip, leaveType === lt.key && styles.typeChipActive]}
                 >
-                  <Text style={[styles.typeText, leaveType === lt.key && { color: colors.white }]}>
-                    {lt.key}
+                  <Text style={[styles.typeText, leaveType === lt.key && { color: colors.white }]} numberOfLines={1}>
+                    {isMarathi ? lt.mr : lt.en}
                   </Text>
                 </Pressable>
               ))}
             </View>
 
-            <Text style={styles.lbl}>{t('सुरुवात तारीख', 'From Date')}</Text>
+            <Text style={styles.lbl}>{t('रजेचा कालावधी', 'Duration')}</Text>
+            <View style={styles.typeRow}>
+              {[
+                { key: 'full', mr: 'पूर्ण दिवस', en: 'Full Day' },
+                { key: 'firstHalf', mr: 'अर्ध दिवस (सत्र १)', en: '1st Half' },
+                { key: 'secondHalf', mr: 'अर्ध दिवस (सत्र २)', en: '2nd Half' }
+              ].map((dm) => (
+                <Pressable
+                  key={dm.key}
+                  onPress={() => {
+                    setDayMode(dm.key);
+                    if (dm.key !== 'full') setToDate(fromDate);
+                  }}
+                  style={[
+                    styles.typeChip,
+                    dayMode === dm.key && { backgroundColor: '#0D9488', borderColor: '#0D9488' }
+                  ]}
+                >
+                  <Text
+                    style={[styles.typeText, { fontSize: 11 }, dayMode === dm.key && { color: colors.white }]}
+                    numberOfLines={1}
+                  >
+                    {isMarathi ? dm.mr : dm.en}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <Text style={styles.lbl}>
+              {dayMode === 'full' ? t('सुरुवात तारीख', 'From Date') : t('दिनांक', 'Date')}
+            </Text>
             <Pressable
               onPress={() => setDatePickerTarget('from')}
               style={[styles.input, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}
@@ -500,14 +589,18 @@ export default function LeavesScreen() {
               <Text style={{ fontSize: 14, color: colors.slate900, fontWeight: '700' }}>{fromDate}</Text>
             </Pressable>
 
-            <Text style={styles.lbl}>{t('शेवट तारीख', 'To Date')}</Text>
-            <Pressable
-              onPress={() => setDatePickerTarget('to')}
-              style={[styles.input, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}
-            >
-              <Calendar size={15} color={colors.primary} />
-              <Text style={{ fontSize: 14, color: colors.slate900, fontWeight: '700' }}>{toDate}</Text>
-            </Pressable>
+            {dayMode === 'full' ? (
+              <>
+                <Text style={styles.lbl}>{t('शेवट तारीख', 'To Date')}</Text>
+                <Pressable
+                  onPress={() => setDatePickerTarget('to')}
+                  style={[styles.input, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}
+                >
+                  <Calendar size={15} color={colors.primary} />
+                  <Text style={{ fontSize: 14, color: colors.slate900, fontWeight: '700' }}>{toDate}</Text>
+                </Pressable>
+              </>
+            ) : null}
 
             <Text style={styles.lbl}>{t('कारण', 'Reason')}</Text>
             <TextInput
@@ -565,6 +658,58 @@ export default function LeavesScreen() {
         onClose={() => setDatePickerTarget(null)}
       />
 
+      {/* Date-wise PDF Download Modal */}
+      <Modal
+        visible={pdfModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPdfModalOpen(false)}
+      >
+        <View style={styles.pdfModalBg}>
+          <View style={styles.pdfModalCard}>
+            <View style={styles.pdfModalIconBox}>
+              <FileDown size={28} color={colors.primary} />
+            </View>
+            <Text style={styles.pdfModalTitle}>
+              {t('PDF डाउनलोड करा', 'Download Leave PDF')}
+            </Text>
+            <Text style={styles.pdfModalSub}>
+              {selectedDate
+                ? `${selectedDate} • ${getDayLabel(selectedDate, isMarathi)}`
+                : t('सर्व तारखांचा रजा अहवाल', 'Leave report for all dates')}
+            </Text>
+            <View style={styles.pdfMetaPill}>
+              <Text style={styles.pdfMetaTxt}>
+                {`VNRAJAPUR-Leave-${selectedDate || 'all-dates'}.pdf • ${filteredLeaves.length} ${t('नोंदी', 'records')}`}
+              </Text>
+            </View>
+            <View style={styles.pdfModalBtns}>
+              <Pressable
+                onPress={() => setPdfModalOpen(false)}
+                disabled={downloadingPdf}
+                style={styles.cancelBtn}
+              >
+                <Text style={styles.cancelText}>{t('रद्द करा', 'Cancel')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={handleDownloadPdf}
+                disabled={downloadingPdf}
+                style={[styles.pdfDownloadBtn, downloadingPdf && { opacity: 0.7 }]}
+              >
+                {downloadingPdf ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <>
+                    <Download size={15} color={colors.white} />
+                    <Text style={styles.saveText}>{t('डाउनलोड करा', 'Download')}</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <ConfirmModal
         visible={!!confirmState}
         variant={confirmState?.variant || 'danger'}
@@ -581,7 +726,7 @@ export default function LeavesScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   addBtn: {
     width: 38,
     height: 38,
@@ -757,5 +902,96 @@ const styles = StyleSheet.create({
   },
   cancelText: { fontSize: 13.5, fontWeight: '700', color: colors.slate700 },
   saveBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center' },
-  saveText: { fontSize: 13.5, fontWeight: '800', color: colors.white }
+  saveText: { fontSize: 13.5, fontWeight: '800', color: colors.white },
+  pdfIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  pdfBarCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.white,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    marginBottom: 10
+  },
+  pdfBarIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  pdfBarTitle: { fontSize: 12.5, fontWeight: '800', color: colors.slate900 },
+  pdfBarSub: { fontSize: 11, fontWeight: '600', color: colors.slate500, marginTop: 1 },
+  pdfBarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 9
+  },
+  pdfBarBtnTxt: { fontSize: 11.5, fontWeight: '800', color: colors.white },
+  pdfModalBg: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 22
+  },
+  pdfModalCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: colors.white,
+    borderRadius: 22,
+    padding: 22,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1'
+  },
+  pdfModalIconBox: {
+    width: 58,
+    height: 58,
+    borderRadius: 18,
+    backgroundColor: colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12
+  },
+  pdfModalTitle: { fontSize: 17, fontWeight: '900', color: colors.slate900, textAlign: 'center' },
+  pdfModalSub: { fontSize: 12.5, fontWeight: '600', color: colors.slate500, marginTop: 4, textAlign: 'center' },
+  pdfMetaPill: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 9,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    marginTop: 12
+  },
+  pdfMetaTxt: { fontSize: 11, fontWeight: '700', color: colors.slate700, textAlign: 'center' },
+  pdfModalBtns: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 18 },
+  pdfDownloadBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: colors.primary
+  }
 });

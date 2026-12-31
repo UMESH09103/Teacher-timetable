@@ -176,7 +176,7 @@ export default function MidDayMealScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   addBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.slate900, alignItems: 'center', justifyContent: 'center' },
   list: { padding: 14, gap: 9, paddingBottom: 32 },
   summaryBar: {

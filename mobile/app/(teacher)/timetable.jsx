@@ -100,15 +100,27 @@ export default function TeacherTimetableScreen() {
       : '';
   const recessLabel = getRecessInfo(selectedDay, isMarathi);
 
+  const cleanSubjectName = (subj, fallback) => {
+    const raw = getSubjectDisplay(subj, isMarathi, fallback);
+    if (!isMarathi) return raw;
+    return String(raw).replace(/\s*\([^)]*[A-Za-z][^)]*\)\s*$/g, '').trim() || raw;
+  };
+
+  const toMinutes24 = (timeStr) => {
+    if (!timeStr) return null;
+    const [h, m] = String(timeStr).split(':').map(Number);
+    if (Number.isNaN(h) || Number.isNaN(m)) return null;
+    const adjustedH = h >= 1 && h <= 6 ? h + 12 : h;
+    return adjustedH * 60 + m;
+  };
+  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+
   const renderSessionCard = (title, timeRange, count, slots, accentColor) => (
     <View style={styles.sessionCard}>
       <View style={styles.sessionHeader}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 }}>
-          <View style={[styles.sessionDot, { backgroundColor: accentColor }]} />
-          <Text style={styles.sessionTitle}>{title}</Text>
-        </View>
+        <Text style={styles.sessionTitle}>{title}</Text>
         <Text style={styles.sessionMeta}>
-          {timeRange} • {count} {t('तास', 'cls')}
+          {timeRange}  •  {count} {t('तास', 'cls')}
         </Text>
       </View>
 
@@ -116,59 +128,67 @@ export default function TeacherTimetableScreen() {
         const entry = dayMap.get(slot.period);
         const hasClass = !!entry;
         const isLast = idx === slots.length - 1;
+        const endMin = toMinutes24(slot.endTime);
+        const isCompleted = selectedDay === today && endMin !== null && nowMinutes >= endMin;
         return (
           <View
             key={slot.period}
             style={[
-              styles.periodRow,
-              !hasClass && styles.periodRowFree,
-              !isLast && styles.periodDivider
+              hasClass ? styles.periodRow : styles.periodRowFreeCompact,
+              !isLast && styles.periodDivider,
+              isCompleted && hasClass && { backgroundColor: '#F8FAFC' }
             ]}
           >
-            <View
-              style={[
-                styles.periodBox,
-                hasClass
-                  ? { backgroundColor: `${accentColor}16` }
-                  : styles.freePeriodBox
-              ]}
-            >
-              <Text style={[styles.periodNum, { color: hasClass ? accentColor : colors.slate400 }]}>
+            <View style={styles.timeRail}>
+              <Text style={[styles.periodNum, { color: hasClass ? (isCompleted ? '#64748B' : '#0F172A') : '#94A3B8' }]}>
                 {isMarathi ? `तास ${slot.period}` : `P${slot.period}`}
               </Text>
               <Text style={styles.timeText}>{slot.startTime}</Text>
             </View>
 
-            <View style={styles.slotBody}>
-              {hasClass ? (
-                <>
-                  <View style={styles.topMetaRow}>
-                    <View style={[styles.classBadge, { backgroundColor: `${accentColor}14` }]}>
-                      <BookOpen size={11} color={accentColor} />
-                      <Text style={[styles.classBadgeTxt, { color: accentColor }]} numberOfLines={1}>
-                        {formatClassLabel(entry.classId, isMarathi)}
-                      </Text>
-                    </View>
-                    <View style={styles.timeInline}>
-                      <Clock size={11} color={colors.slate400} />
-                      <Text style={styles.timeRange}>
-                        {slot.startTime} - {slot.endTime}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={styles.subject} numberOfLines={1}>
-                    {getSubjectDisplay(entry.subjectId || entry.subjectName, isMarathi, t('विषय', 'Subject'))}
-                  </Text>
-                </>
-              ) : (
-                <View style={styles.freeRow}>
-                  <Text style={styles.freeText}>{t('मोकळा तास', 'Free Period')}</Text>
+            <View
+              style={[
+                styles.railLine,
+                { backgroundColor: hasClass ? (isCompleted ? '#94A3B8' : accentColor) : '#E2E8F0' }
+              ]}
+            />
+
+            {hasClass ? (
+              <View style={styles.slotBody}>
+                <Text style={[styles.subject, isCompleted && { color: '#475569' }]} numberOfLines={1}>
+                  {cleanSubjectName(entry.subjectId || entry.subjectName, t('विषय', 'Subject'))}
+                </Text>
+                <View style={styles.timeMetaRow}>
                   <Text style={styles.timeRange}>
-                    {slot.startTime} - {slot.endTime}
+                    {slot.startTime} – {slot.endTime}
                   </Text>
+                  {isCompleted ? (
+                    <View style={styles.completedBadge}>
+                      <Text style={styles.completedBadgeTxt}>{t('पूर्ण', 'Completed')}</Text>
+                    </View>
+                  ) : null}
                 </View>
-              )}
-            </View>
+              </View>
+            ) : (
+              <View style={styles.freeRow}>
+                <Text style={styles.freeText}>
+                  {isCompleted
+                    ? `${t('मोकळा तास', 'Free Period')} • ${t('पूर्ण', 'Done')}`
+                    : t('मोकळा तास', 'Free Period')}
+                </Text>
+                <Text style={styles.freeTime}>
+                  {slot.startTime} – {slot.endTime}
+                </Text>
+              </View>
+            )}
+
+            {hasClass ? (
+              <View style={[styles.classBadge, { backgroundColor: isCompleted ? '#E2E8F0' : `${accentColor}12` }]}>
+                <Text style={[styles.classBadgeTxt, { color: isCompleted ? '#475569' : accentColor }]} numberOfLines={1}>
+                  {formatClassLabel(entry.classId, isMarathi)}
+                </Text>
+              </View>
+            ) : null}
           </View>
         );
       })}
@@ -206,8 +226,8 @@ export default function TeacherTimetableScreen() {
             onPress={() => setViewMode('daily')}
             style={[styles.toggleBtn, viewMode === 'daily' && styles.toggleActive]}
           >
-            <List size={14} color={viewMode === 'daily' ? colors.white : colors.slate600} />
-            <Text style={[styles.toggleTxt, viewMode === 'daily' && { color: colors.white }]}>
+            <List size={14} color={viewMode === 'daily' ? '#0F172A' : '#64748B'} />
+            <Text style={[styles.toggleTxt, viewMode === 'daily' && styles.toggleTxtActive]}>
               {t(`दैनिक (${lectureCount})`, `Daily (${lectureCount})`)}
             </Text>
           </Pressable>
@@ -215,8 +235,8 @@ export default function TeacherTimetableScreen() {
             onPress={() => setViewMode('weekly')}
             style={[styles.toggleBtn, viewMode === 'weekly' && styles.toggleActive]}
           >
-            <LayoutGrid size={14} color={viewMode === 'weekly' ? colors.white : colors.slate600} />
-            <Text style={[styles.toggleTxt, viewMode === 'weekly' && { color: colors.white }]}>
+            <LayoutGrid size={14} color={viewMode === 'weekly' ? '#0F172A' : '#64748B'} />
+            <Text style={[styles.toggleTxt, viewMode === 'weekly' && styles.toggleTxtActive]}>
               {t(`साप्ताहिक (${schedule.length})`, `Weekly (${schedule.length})`)}
             </Text>
           </Pressable>
@@ -277,16 +297,9 @@ export default function TeacherTimetableScreen() {
 
             {/* Madhali Sutti Banner */}
             <View style={styles.recessCard}>
-              <View style={styles.recessIcon}>
-                <Utensils size={16} color="#b45309" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.recessTitle}>{recessLabel.title}</Text>
-                <Text style={styles.recessTime}>{recessLabel.time}</Text>
-              </View>
-              <View style={styles.recessPill}>
-                <Text style={styles.recessPillTxt}>{t('सुट्टी', 'Break')}</Text>
-              </View>
+              <Utensils size={14} color="#B45309" />
+              <Text style={styles.recessTitle}>{recessLabel.title}</Text>
+              <Text style={styles.recessTime}>{recessLabel.time}</Text>
             </View>
 
             {/* Session 2: After Madhali Sutti */}
@@ -411,7 +424,7 @@ export default function TeacherTimetableScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#E8EEF5' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -434,10 +447,32 @@ const styles = StyleSheet.create({
   miniStatVal: { fontSize: 14, fontWeight: '900', color: colors.primary },
   miniStatLbl: { fontSize: 9.5, fontWeight: '700', color: colors.primaryDark },
   toggleWrap: { paddingHorizontal: 14, paddingBottom: 10 },
-  toggleBar: { flexDirection: 'row', gap: 6, backgroundColor: colors.white, padding: 4, borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0' },
-  toggleBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 8 },
-  toggleActive: { backgroundColor: colors.primary },
-  toggleTxt: { fontSize: 12, fontWeight: '800', color: colors.slate600 },
+  toggleBar: {
+    flexDirection: 'row',
+    gap: 4,
+    backgroundColor: '#E2E8F0',
+    padding: 3.5,
+    borderRadius: 12
+  },
+  toggleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 7.5,
+    borderRadius: 9
+  },
+  toggleActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2
+  },
+  toggleTxt: { fontSize: 12.5, fontWeight: '700', color: '#64748B' },
+  toggleTxtActive: { color: '#0F172A', fontWeight: '800' },
   chipsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -452,12 +487,17 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
     gap: 3,
-    minHeight: 38
+    minHeight: 38,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { fontSize: 12, fontWeight: '800', color: colors.slate700, lineHeight: 18 },
@@ -467,98 +507,108 @@ const styles = StyleSheet.create({
   center: { padding: 40, alignItems: 'center' },
   sessionCard: {
     backgroundColor: colors.white,
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#CBD5E1',
     overflow: 'hidden',
-    elevation: 1
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3
   },
   sessionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    backgroundColor: '#f8fafc',
-    paddingHorizontal: 13,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 14,
     paddingVertical: 9,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0'
+    borderBottomColor: '#CBD5E1'
   },
-  sessionDot: { width: 8, height: 8, borderRadius: 4 },
-  sessionTitle: { fontSize: 12, fontWeight: '900', color: colors.slate800 },
-  sessionMeta: { fontSize: 10.5, fontWeight: '700', color: colors.slate500 },
+  sessionTitle: { fontSize: 12, fontWeight: '800', color: '#1E293B' },
+  sessionMeta: { fontSize: 11, fontWeight: '600', color: '#64748B' },
   periodRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    gap: 11,
+    paddingHorizontal: 13,
+    paddingVertical: 11.5,
     backgroundColor: colors.white
   },
-  periodRowFree: { backgroundColor: '#fafbfc' },
-  periodDivider: { borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  periodBox: {
-    width: 50,
-    paddingVertical: 7,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center'
-  },
-  freePeriodBox: { backgroundColor: colors.white, borderWidth: 1, borderColor: '#e2e8f0' },
-  periodNum: { fontSize: 13.5, fontWeight: '900', color: colors.primary },
-  timeText: { fontSize: 9.5, fontWeight: '700', color: colors.slate500, marginTop: 1 },
-  slotBody: { flex: 1 },
-  topMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  classBadge: {
+  periodRowFreeCompact: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    gap: 11,
+    paddingHorizontal: 13,
+    paddingVertical: 7.5,
+    backgroundColor: '#F8FAFC'
+  },
+  periodDivider: { borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  timeRail: { width: 46, alignItems: 'flex-start' },
+  periodNum: { fontSize: 12, fontWeight: '800' },
+  timeText: { fontSize: 10, fontWeight: '600', color: '#94A3B8', marginTop: 1 },
+  railLine: { width: 2.5, height: 24, borderRadius: 2 },
+  slotBody: { flex: 1, minWidth: 0 },
+  classBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8
+  },
+  classBadgeTxt: { fontSize: 11.5, fontWeight: '800' },
+  subject: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  timeMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  timeRange: { fontSize: 11, color: '#64748B', fontWeight: '500' },
+  completedBadge: {
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
     borderRadius: 6
   },
-  classBadgeTxt: { fontSize: 11, fontWeight: '900', color: colors.primaryDark },
-  timeInline: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  subject: { fontSize: 14, fontWeight: '800', color: colors.slate900, marginTop: 4 },
-  timeRange: { fontSize: 11, color: colors.slate500, fontWeight: '600' },
-  freeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  freeText: { fontSize: 12.5, fontWeight: '700', color: colors.slate400 },
+  completedBadgeTxt: { fontSize: 9.5, fontWeight: '800', color: '#15803D' },
+  freeRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  freeText: { fontSize: 12, fontWeight: '600', color: '#94A3B8' },
+  freeTime: { fontSize: 11, fontWeight: '500', color: '#94A3B8' },
   recessCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#fffbeb',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#FEF3C7',
     borderWidth: 1,
-    borderColor: '#fde68a',
-    borderRadius: 14,
-    paddingVertical: 10,
+    borderColor: '#FCD34D',
+    borderRadius: 12,
+    paddingVertical: 9,
     paddingHorizontal: 12,
-    marginVertical: 2
+    shadowColor: '#92400E',
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2
   },
-  recessIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: '#fef3c7',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  recessTitle: { fontSize: 13, fontWeight: '900', color: '#92400e' },
-  recessTime: { fontSize: 11, fontWeight: '700', color: '#b45309', marginTop: 1 },
-  recessPill: {
-    backgroundColor: '#fde68a',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999
-  },
-  recessPillTxt: { fontSize: 10, fontWeight: '900', color: '#92400e' },
+  recessTitle: { fontSize: 12, fontWeight: '800', color: '#92400E' },
+  recessTime: { fontSize: 11, fontWeight: '600', color: '#B45309' },
 
   /* Clean Weekly Matrix */
   weeklyHintRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 2 },
   weeklyHintTxt: { fontSize: 11, fontWeight: '700', color: colors.slate500 },
   weeklySatHint: { fontSize: 10.5, fontWeight: '800', color: '#92400e', backgroundColor: '#fef3c7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 },
-  weeklyCard: { backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: '#cbd5e1', overflow: 'hidden' },
+  weeklyCard: {
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3
+  },
   matrixHeader: { flexDirection: 'row', backgroundColor: '#0f172a', alignItems: 'stretch' },
   mPeriodHeaderCol: { width: 54, alignItems: 'center', justifyContent: 'center', paddingVertical: 9, backgroundColor: '#1e293b' },
   mHeaderPeriodTxt: { color: colors.white, fontSize: 11, fontWeight: '900' },

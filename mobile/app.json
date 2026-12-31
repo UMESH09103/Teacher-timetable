@@ -19,7 +19,7 @@
     },
     "androidStatusBar": {
       "barStyle": "dark-content",
-      "backgroundColor": "#f8fafc"
+      "backgroundColor": "#F1F5F9"
     },
     "android": {
       "package": "com.vidyamandirrajapur.portal",

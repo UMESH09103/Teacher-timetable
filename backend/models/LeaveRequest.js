@@ -14,7 +14,7 @@ const leaveRequestSchema = new mongoose.Schema(
     },
     leaveType: {
       type: String,
-      enum: ['CL', 'SL', 'EL', 'DL', 'Other'],
+      enum: ['CL', 'ML', 'SL', 'EL', 'DL', 'HD', 'Other'],
       default: 'CL'
     },
     fromDate: {

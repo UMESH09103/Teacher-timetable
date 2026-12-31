@@ -33,6 +33,7 @@ import {
 import { useAuth } from '../../src/context/AuthContext';
 import { useLanguage } from '../../src/context/LanguageContext';
 import { ConfirmModal } from '../../src/components/ConfirmModal';
+import { ThemeSettingsRows } from '../../src/components/ThemeSettingsRows';
 import { colors } from '../../src/theme/colors';
 import api from '../../src/services/api';
 
@@ -340,6 +341,7 @@ export default function PrincipalMoreScreen() {
                 <Text style={styles.langBadgeTxt}>{isMarathi ? 'मराठी' : 'EN'}</Text>
               </View>
             </Pressable>
+            <ThemeSettingsRows />
           </View>
         </View>
 
@@ -368,7 +370,7 @@ export default function PrincipalMoreScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   container: { padding: 16, paddingBottom: 36 },
   pageHeader: { marginBottom: 14 },
   title: { fontSize: 22, fontWeight: '900', color: colors.slate900 },

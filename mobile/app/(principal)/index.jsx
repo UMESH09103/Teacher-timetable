@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   Pressable,
   Image,
   ActivityIndicator,
+  Animated,
   StyleSheet
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -49,6 +50,16 @@ export default function PrincipalDashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+
+  const heroSlide = useRef(new Animated.Value(8)).current;
+  const cardsSlide = useRef(new Animated.Value(12)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(heroSlide, { toValue: 0, friction: 9, tension: 80, useNativeDriver: true }),
+      Animated.spring(cardsSlide, { toValue: 0, friction: 9, tension: 75, useNativeDriver: true })
+    ]).start();
+  }, [heroSlide, cardsSlide]);
 
   const confirmLogout = async () => {
     setLogoutOpen(false);
@@ -183,8 +194,9 @@ export default function PrincipalDashboardScreen() {
         }
       >
         {/* Executive Hero */}
+        <Animated.View style={{ transform: [{ translateY: heroSlide }] }}>
         <LinearGradient
-          colors={['#0f172a', '#1e1b4b', '#312e81']}
+          colors={['#0F172A', '#1E3A8A', '#0F172A']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.hero}
@@ -231,6 +243,7 @@ export default function PrincipalDashboardScreen() {
             </View>
           </View>
         </LinearGradient>
+        </Animated.View>
 
         {/* Gender Split Card */}
         {!loading && grandTotal > 0 ? (
@@ -251,6 +264,7 @@ export default function PrincipalDashboardScreen() {
         ) : null}
 
         {/* Frequently Used Tools (Prominent 2x2 Cards) */}
+        <Animated.View style={{ transform: [{ translateY: cardsSlide }] }}>
         <Text style={styles.sectionTitle}>{t('नेहमी लागणाऱ्या सुविधा', 'Frequently Used')}</Text>
         <View style={styles.primaryGrid}>
           {primaryTools.map((tool) => (
@@ -289,6 +303,7 @@ export default function PrincipalDashboardScreen() {
             </Pressable>
           ))}
         </View>
+        </Animated.View>
 
         {/* Absent Teachers Today / Pending Substitutions */}
         <View style={styles.sectionHeaderRow}>
@@ -389,7 +404,7 @@ export default function PrincipalDashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   container: { padding: 16, paddingBottom: 32 },
   hero: {
     borderRadius: 26,
@@ -454,16 +469,15 @@ const styles = StyleSheet.create({
   primaryCard: {
     width: '48.5%',
     backgroundColor: colors.white,
-    borderRadius: 18,
-    padding: 13,
+    borderRadius: 16,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    elevation: 2
+    borderColor: '#E2E8F0'
   },
-  primaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 },
-  primaryIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  primaryLbl: { fontSize: 13.5, fontWeight: '900', color: colors.slate900 },
-  primaryDesc: { fontSize: 11, fontWeight: '600', color: colors.slate500, marginTop: 2 },
+  primaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  primaryIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  primaryLbl: { fontSize: 13.5, fontWeight: '800', color: '#0F172A' },
+  primaryDesc: { fontSize: 11, fontWeight: '500', color: '#64748B', marginTop: 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   gridItem: {
     width: '31%',

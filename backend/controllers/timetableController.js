@@ -22,9 +22,19 @@ export const PERIOD_TIMINGS = [
  * Calculates current live bell period based on server/local time
  */
 export const getLiveBellPeriod = (now = new Date()) => {
-  const currentHours = now.getHours();
-  const currentMinutes = now.getMinutes();
-  const currentSeconds = now.getSeconds();
+  // Always evaluate school bell time in IST (Asia/Kolkata, UTC+05:30)
+  // so deployments on UTC servers (e.g. Vercel) return the true current period.
+  const istParts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).formatToParts(now);
+  const partMap = Object.fromEntries(istParts.map((p) => [p.type, p.value]));
+  const currentHours = Number(partMap.hour) % 24;
+  const currentMinutes = Number(partMap.minute);
+  const currentSeconds = Number(partMap.second);
   const totalSeconds = currentHours * 3600 + currentMinutes * 60 + currentSeconds;
 
   // Convert period timings to seconds of day (24-hr)

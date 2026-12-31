@@ -21,15 +21,17 @@ import {
   Sparkles,
   X,
   Info,
+  ChevronLeft,
   ChevronRight,
   User
 } from 'lucide-react-native';
 import { ScreenHeader } from '../src/components/ScreenHeader';
 import { ConfirmModal } from '../src/components/ConfirmModal';
+import { DatePickerModal } from '../src/components/DatePickerModal';
 import { useAuth } from '../src/context/AuthContext';
 import { useLanguage } from '../src/context/LanguageContext';
 import { shareOnWhatsApp } from '../src/utils/shareUtils';
-import { formatClassLabel, getRoomLabel, getSubjectDisplay } from '../src/constants';
+import { formatClassLabel, formatLocalDateStr, getRoomLabel, getSubjectDisplay } from '../src/constants';
 import { colors } from '../src/theme/colors';
 import api from '../src/services/api';
 
@@ -60,7 +62,10 @@ export default function SubstitutionsScreen() {
   const ownTeacherId =
     (typeof user?.teacherId === 'object' ? user?.teacherId?._id : user?.teacherId) || null;
 
+  const todayStr = formatLocalDateStr();
   const [items, setItems] = useState([]);
+  const [selectedDate, setSelectedDate] = useState(''); // '' = all dates, 'YYYY-MM-DD' = specific date
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [filter, setFilter] = useState('all');
   const [expandedGroups, setExpandedGroups] = useState({});
   const [loading, setLoading] = useState(true);
@@ -122,26 +127,37 @@ export default function SubstitutionsScreen() {
     fetchSubs();
   }, [fetchSubs]);
 
+  const shiftDate = (days) => {
+    const base = selectedDate ? new Date(`${selectedDate}T00:00:00`) : new Date(`${todayStr}T00:00:00`);
+    base.setDate(base.getDate() + days);
+    setSelectedDate(formatLocalDateStr(base));
+  };
+
+  const dateScopedItems = useMemo(() => {
+    if (!selectedDate) return items;
+    return items.filter((s) => String(s.date || '').slice(0, 10) === selectedDate);
+  }, [items, selectedDate]);
+
   const counts = useMemo(() => {
     let pending = 0;
     let assigned = 0;
     let completed = 0;
-    items.forEach((s) => {
+    dateScopedItems.forEach((s) => {
       const st = normalizeStatus(s.status);
       if (st === 'completed') completed += 1;
       else if (st === 'assigned' || st === 'accepted') assigned += 1;
       else pending += 1;
     });
-    return { all: items.length, pending, assigned, completed };
-  }, [items]);
+    return { all: dateScopedItems.length, pending, assigned, completed };
+  }, [dateScopedItems]);
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return items;
+    if (filter === 'all') return dateScopedItems;
     if (filter === 'assigned') {
-      return items.filter((s) => ['assigned', 'accepted'].includes(normalizeStatus(s.status)));
+      return dateScopedItems.filter((s) => ['assigned', 'accepted'].includes(normalizeStatus(s.status)));
     }
-    return items.filter((s) => normalizeStatus(s.status) === filter);
-  }, [items, filter]);
+    return dateScopedItems.filter((s) => normalizeStatus(s.status) === filter);
+  }, [dateScopedItems, filter]);
 
   const groupedByTeacher = useMemo(() => {
     const map = new Map();
@@ -340,6 +356,33 @@ export default function SubstitutionsScreen() {
           />
         }
       >
+        {/* Date Filter Bar */}
+        <View style={styles.dateBar}>
+          <Pressable onPress={() => shiftDate(-1)} style={styles.dateArrowBtn}>
+            <ChevronLeft size={16} color={colors.slate700} />
+          </Pressable>
+          <Pressable onPress={() => setDatePickerOpen(true)} style={styles.dateCenterBtn}>
+            <Calendar size={14} color={colors.primary} />
+            <Text style={styles.dateCenterTxt}>
+              {selectedDate
+                ? `${selectedDate}${selectedDate === todayStr ? ` • ${t('आज', 'Today')}` : ''}`
+                : t('सर्व तारखा (निवडा)', 'All Dates (Select)')}
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => shiftDate(1)} style={styles.dateArrowBtn}>
+            <ChevronRight size={16} color={colors.slate700} />
+          </Pressable>
+          {selectedDate ? (
+            <Pressable onPress={() => setSelectedDate('')} style={styles.dateClearBtn}>
+              <Text style={styles.dateClearTxt}>{t('सर्व', 'All')}</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => setSelectedDate(todayStr)} style={styles.dateTodayBtn}>
+              <Text style={styles.dateTodayTxt}>{t('आज', 'Today')}</Text>
+            </Pressable>
+          )}
+        </View>
+
         {/* Compact Inline Summary Strip */}
         <View style={styles.summaryBar}>
           <View style={styles.summaryItem}>
@@ -715,6 +758,16 @@ export default function SubstitutionsScreen() {
         </View>
       </Modal>
 
+      <DatePickerModal
+        visible={datePickerOpen}
+        value={selectedDate || todayStr}
+        onSelect={(d) => {
+          setSelectedDate(d);
+          setDatePickerOpen(false);
+        }}
+        onClose={() => setDatePickerOpen(false)}
+      />
+
       <ConfirmModal
         visible={!!cancelTargetId}
         variant="danger"
@@ -731,9 +784,59 @@ export default function SubstitutionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   shareBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' },
   container: { padding: 14, paddingBottom: 32 },
+  dateBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10
+  },
+  dateArrowBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  dateCenterBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 10
+  },
+  dateCenterTxt: { fontSize: 12.5, fontWeight: '800', color: colors.slate900 },
+  dateClearBtn: {
+    height: 36,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  dateClearTxt: { fontSize: 11.5, fontWeight: '800', color: colors.slate700 },
+  dateTodayBtn: {
+    height: 36,
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  dateTodayTxt: { fontSize: 11.5, fontWeight: '800', color: colors.primaryDark },
   summaryBar: {
     flexDirection: 'row',
     alignItems: 'center',

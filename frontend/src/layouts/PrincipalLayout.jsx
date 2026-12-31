@@ -27,7 +27,7 @@ export const PrincipalLayout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-[#f1f5f9] text-slate-800 flex flex-col transition-colors">
       <Sidebar
         isCollapsed={isCollapsed}
         setIsCollapsed={setIsCollapsed}
@@ -36,9 +36,8 @@ export const PrincipalLayout = () => {
       />
 
       <div
-        className={`print-main-wrapper flex-1 flex flex-col transition-all duration-300 ${
-          isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
-        }`}
+        className={`print-main-wrapper flex-1 flex flex-col transition-all duration-300 ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+          }`}
       >
         <TopNavbar onMenuClick={() => setIsMobileOpen(true)} />
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">

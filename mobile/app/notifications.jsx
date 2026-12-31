@@ -119,7 +119,7 @@ export default function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   markBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
   list: { padding: 16, gap: 10, paddingBottom: 36 },
   empty: { alignItems: 'center', padding: 48, gap: 10 },

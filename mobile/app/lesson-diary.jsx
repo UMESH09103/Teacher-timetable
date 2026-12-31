@@ -670,7 +670,7 @@ export default function LessonDiaryScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   pdfBtn: {
     flexDirection: 'row',
     alignItems: 'center',

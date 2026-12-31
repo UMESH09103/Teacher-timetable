@@ -458,7 +458,7 @@ export default function CategoryStrengthScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   shareBtn: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.accentLight, alignItems: 'center', justifyContent: 'center' },
   container: { padding: 16, paddingBottom: 36 },
   monthBar: {

@@ -1,13 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
 import {
   Menu,
-  Sun,
-  Moon,
   Bell,
   Check,
   Calendar,
@@ -21,8 +18,7 @@ import api from '../../services/api';
 
 export const TopNavbar = ({ onMenuClick }) => {
   const { user, logout, isPrincipal } = useAuth();
-  const { isDark, toggleTheme } = useTheme();
-  const { language, setLanguage, isMarathi, isEnglish } = useLanguage();
+  const { setLanguage, isMarathi, isEnglish } = useLanguage();
   const navigate = useNavigate();
 
   const [notifications, setNotifications] = useState([]);
@@ -141,27 +137,16 @@ export const TopNavbar = ({ onMenuClick }) => {
             <span>{todayFormatted}</span>
           </div>
 
-          {/* Theme Toggle */}
-          <button
-            onClick={toggleTheme}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            aria-label="Toggle theme"
-          >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
-          </button>
-
           {/* Bilingual Switcher (मराठी / English) side of Notification */}
           <div className="flex items-center p-0.5 sm:p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 shadow-inner">
             <button
               type="button"
               id="bilingual-mr-btn"
               onClick={() => setLanguage('mr')}
-              className={`px-2.5 py-1 text-xs rounded-lg transition-all duration-200 flex items-center gap-1 ${
-                isMarathi
-                  ? 'bg-brand-600 text-white font-black shadow-sm ring-1 ring-brand-500/50'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
-              }`}
+              className={`px-2.5 py-1 text-xs rounded-lg transition-all duration-200 flex items-center gap-1 ${isMarathi
+                ? 'bg-brand-600 text-white font-black shadow-sm ring-1 ring-brand-500/50'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
+                }`}
               title="मराठी भाषा"
             >
               <span>मराठी</span>
@@ -170,11 +155,10 @@ export const TopNavbar = ({ onMenuClick }) => {
               type="button"
               id="bilingual-en-btn"
               onClick={() => setLanguage('en')}
-              className={`px-2.5 py-1 text-xs rounded-lg transition-all duration-200 flex items-center gap-1 ${
-                isEnglish
-                  ? 'bg-brand-600 text-white font-black shadow-sm ring-1 ring-brand-500/50'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
-              }`}
+              className={`px-2.5 py-1 text-xs rounded-lg transition-all duration-200 flex items-center gap-1 ${isEnglish
+                ? 'bg-brand-600 text-white font-black shadow-sm ring-1 ring-brand-500/50'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium'
+                }`}
               title="English Language"
             >
               <span>English</span>
@@ -229,11 +213,10 @@ export const TopNavbar = ({ onMenuClick }) => {
                       <div
                         key={notif._id}
                         onClick={() => handleMarkAsRead(notif._id)}
-                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                          !notif.isRead
-                            ? 'bg-brand-50/50 dark:bg-brand-950/30 border-brand-200/60 dark:border-brand-900/60'
-                            : 'bg-slate-50/50 dark:bg-slate-800/30 border-slate-100 dark:border-slate-800/50 opacity-80'
-                        }`}
+                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${!notif.isRead
+                          ? 'bg-brand-50/50 dark:bg-brand-950/30 border-brand-200/60 dark:border-brand-900/60'
+                          : 'bg-slate-50/50 dark:bg-slate-800/30 border-slate-100 dark:border-slate-800/50 opacity-80'
+                          }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <h5 className="text-xs font-semibold text-slate-900 dark:text-white">

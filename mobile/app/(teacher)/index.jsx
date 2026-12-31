@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   Pressable,
   Image,
   ActivityIndicator,
+  Animated,
   StyleSheet
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,7 +25,8 @@ import {
   BookMarked,
   Megaphone,
   Bell,
-  LogOut
+  LogOut,
+  KeyRound
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { useLanguage } from '../../src/context/LanguageContext';
@@ -59,6 +61,16 @@ export default function TeacherHomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+
+  const heroSlide = useRef(new Animated.Value(8)).current;
+  const cardsSlide = useRef(new Animated.Value(12)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(heroSlide, { toValue: 0, friction: 9, tension: 80, useNativeDriver: true }),
+      Animated.spring(cardsSlide, { toValue: 0, friction: 9, tension: 75, useNativeDriver: true })
+    ]).start();
+  }, [heroSlide, cardsSlide]);
 
   const confirmLogout = async () => {
     setLogoutOpen(false);
@@ -100,48 +112,56 @@ export default function TeacherHomeScreen() {
   const getTiming = (pNum) => timings.find((p) => p.period === pNum);
 
   const primaryTools = [
-    ...(isClassTeacher
-      ? [
-          {
-            icon: UserCheck,
-            label: t('हजेरी नोंदवा', 'Mark Attendance'),
-            desc: t('आजचे उपस्थित विद्यार्थी', 'Today’s present count'),
-            route: '/mark-attendance',
-            bg: '#ecfdf5',
-            color: '#059669'
-          }
-        ]
-      : []),
+    isClassTeacher
+      ? {
+          icon: UserCheck,
+          label: t('हजेरी नोंदवा', 'Mark Attendance'),
+          desc: t('आजचे उपस्थित विद्यार्थी', 'Today’s present count'),
+          route: '/mark-attendance',
+          bg: '#F0FDFA',
+          color: '#0D9488'
+        }
+      : {
+          icon: Calendar,
+          label: t('माझे वेळापत्रक', 'My Timetable'),
+          desc: t('दैनिक व साप्ताहिक तास', 'Daily & weekly plan'),
+          route: '/(teacher)/timetable',
+          bg: '#EFF6FF',
+          color: '#2563EB'
+        },
     {
       icon: BookMarked,
       label: t('टाचण वही', 'Lesson Diary'),
       desc: t('घटक व गृहपाठ नोंद', 'Topics & homework'),
       route: '/lesson-diary',
-      bg: '#f0f9ff',
-      color: '#0284c7'
+      bg: '#EFF6FF',
+      color: '#2563EB'
     },
     {
       icon: Repeat,
       label: t('बदली तास', 'Substitutions'),
       desc: t('नेमलेले पर्यायी तास', 'Assigned relief classes'),
       route: '/substitutions',
-      bg: '#f5f3ff',
-      color: '#7c3aed'
+      bg: '#F1F5F9',
+      color: '#334155'
     },
     {
       icon: CalendarOff,
       label: t('रजा अर्ज', 'Leave Requests'),
       desc: t('अर्ज व मंजुरी स्थिती', 'Apply & track status'),
       route: '/leaves',
-      bg: '#fffbeb',
-      color: '#d97706'
+      bg: '#FFFBEB',
+      color: '#D97706'
     }
   ];
 
   const otherTools = [
-    { icon: Layers, label: t('प्रवर्ग पटसंख्या', 'Categories'), route: '/category-strength', bg: '#eef2ff', color: '#4f46e5' },
-    { icon: Megaphone, label: t('परिपत्रके', 'Circulars'), route: '/circulars', bg: '#fff1f2', color: '#e11d48' },
-    { icon: Bell, label: t('सूचना', 'Alerts'), route: '/notifications', bg: '#f1f5f9', color: '#475569' }
+    ...(isClassTeacher
+      ? [{ icon: Layers, label: t('प्रवर्ग पटसंख्या', 'Categories'), route: '/category-strength', bg: '#eff6ff', color: '#2563EB' }]
+      : []),
+    { icon: Megaphone, label: t('परिपत्रके', 'Circulars'), route: '/circulars', bg: '#fef2f2', color: '#DC2626' },
+    { icon: Bell, label: t('सूचना', 'Alerts'), route: '/notifications', bg: '#f0fdfa', color: '#0D9488' },
+    { icon: KeyRound, label: t('पासवर्ड', 'Password'), route: '/change-password', bg: '#f1f5f9', color: '#334155' }
   ];
 
   return (
@@ -160,8 +180,9 @@ export default function TeacherHomeScreen() {
         }
       >
         {/* Executive Hero Card */}
+        <Animated.View style={{ transform: [{ translateY: heroSlide }] }}>
         <LinearGradient
-          colors={['#0f172a', '#1e1b4b', '#312e81']}
+          colors={['#0F172A', '#1E3A8A', '#0F172A']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.hero}
@@ -219,8 +240,10 @@ export default function TeacherHomeScreen() {
             </Pressable>
           </View>
         </LinearGradient>
+        </Animated.View>
 
         {/* Frequently Used Tools (Prominent 2x2 Cards) */}
+        <Animated.View style={{ transform: [{ translateY: cardsSlide }] }}>
         <Text style={styles.sectionTitle}>{t('नेहमी लागणाऱ्या सुविधा', 'Frequently Used')}</Text>
         <View style={styles.primaryGrid}>
           {primaryTools.map((tool) => (
@@ -259,6 +282,7 @@ export default function TeacherHomeScreen() {
             </Pressable>
           ))}
         </View>
+        </Animated.View>
 
         {/* Today's Schedule */}
         <View style={styles.sectionHeader}>
@@ -347,7 +371,7 @@ export default function TeacherHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   container: { padding: 16, paddingBottom: 32 },
   hero: {
     borderRadius: 26,
@@ -420,16 +444,15 @@ const styles = StyleSheet.create({
   primaryCard: {
     width: '48.5%',
     backgroundColor: colors.white,
-    borderRadius: 18,
-    padding: 13,
+    borderRadius: 16,
+    padding: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    elevation: 2
+    borderColor: '#E2E8F0'
   },
-  primaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 9 },
-  primaryIcon: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  primaryLbl: { fontSize: 13.5, fontWeight: '900', color: colors.slate900 },
-  primaryDesc: { fontSize: 11, fontWeight: '600', color: colors.slate500, marginTop: 2 },
+  primaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  primaryIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  primaryLbl: { fontSize: 13.5, fontWeight: '800', color: '#0F172A' },
+  primaryDesc: { fontSize: 11, fontWeight: '500', color: '#64748B', marginTop: 2 },
   seeAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, marginBottom: 10 },
   seeAllText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   grid: {

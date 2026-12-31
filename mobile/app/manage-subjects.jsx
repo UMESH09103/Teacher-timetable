@@ -432,7 +432,7 @@ export default function ManageSubjectsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   addHeaderBtn: {
     width: 38,
     height: 38,

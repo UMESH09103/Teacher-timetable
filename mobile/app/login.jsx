@@ -125,7 +125,7 @@ export default function LoginScreen() {
     >
       <StatusBar style="light" />
       <LinearGradient
-        colors={['rgba(2,6,23,0.78)', 'rgba(15,23,42,0.62)', 'rgba(30,27,75,0.85)']}
+        colors={['rgba(2,6,23,0.82)', 'rgba(15,23,42,0.68)', 'rgba(30,58,138,0.82)']}
         style={StyleSheet.absoluteFill}
       />
 
@@ -166,14 +166,9 @@ export default function LoginScreen() {
               <Text style={styles.sanstha}>
                 क्रांतिवीर वसंतराव नारायणराव नाईक शिक्षण प्रसारक संस्था, नाशिक
               </Text>
-              <Text style={styles.schoolName}>
-                {t(
-                  'माध्यमिक व उच्च माध्यमिक विद्यामंदिर, राजापूर',
-                  'Vidyamandir High School & Jr. College, Rajapur'
-                )}
-              </Text>
+              <Text style={styles.schoolName}>VNRAJAPUR</Text>
               <Text style={styles.subtitle}>
-                {t('ता. येवला, जि. नाशिक • शालेय पोर्टल', 'Tal. Yeola, Dist. Nashik • School Portal')}
+                {t('शिक्षक व्यवस्थापन प्रणाली • विद्यामंदिर राजापूर', 'Teacher Management System • Vidyamandir Rajapur')}
               </Text>
 
               <View style={styles.roleRow}>

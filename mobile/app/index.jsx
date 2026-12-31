@@ -112,7 +112,7 @@ export default function StartupGate() {
   ];
 
   return (
-    <LinearGradient colors={['#0f172a', '#1e1b4b', '#0f172a']} style={styles.container}>
+    <LinearGradient colors={['#0F172A', '#1E3A8A', '#0F172A']} style={styles.container}>
       <StatusBar style="light" />
 
       <Animated.View
@@ -130,11 +130,9 @@ export default function StartupGate() {
           />
         </View>
 
-        <Text style={styles.schoolName}>
-          {t('विद्यामंदिर राजापूर', 'Vidyamandir Rajapur')}
-        </Text>
+        <Text style={styles.schoolName}>VNRAJAPUR</Text>
         <Text style={styles.schoolSub}>
-          {t('स्मार्ट वेळापत्रक व उपस्थिती पोर्टल', 'Smart Timetable & Attendance Portal')}
+          {t('शिक्षक व्यवस्थापन प्रणाली • विद्यामंदिर राजापूर', 'Teacher Management System • Vidyamandir Rajapur')}
         </Text>
 
         {stage === 'error' ? (

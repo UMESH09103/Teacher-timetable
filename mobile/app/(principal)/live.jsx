@@ -16,6 +16,7 @@ import {
   formatLocalDateStr,
   DAY_NAMES_MARATHI,
   getPeriodTimingsForDay,
+  getRecessInfo,
   getTodayDayName,
   formatClockLocalized,
   formatClassLabel,
@@ -60,6 +61,7 @@ const getSchoolDayState = (nowDate, dayName, timings, isMarathi) => {
   if (firstStart !== null && nowMin < firstStart) {
     return {
       phase: 'before',
+      currentPeriod: null,
       nextOpen: isSaturday
         ? isMarathi ? 'आज • सकाळी 07:30 वा.' : 'Today • 07:30 AM'
         : isMarathi ? 'आज • सकाळी 11:10 वा.' : 'Today • 11:10 AM'
@@ -68,6 +70,7 @@ const getSchoolDayState = (nowDate, dayName, timings, isMarathi) => {
   if (nowMin >= recessStart && nowMin < recessEnd) {
     return {
       phase: 'recess',
+      currentPeriod: null,
       nextOpen: isSaturday
         ? (isMarathi ? 'सकाळी 10:05 वा.' : '10:05 AM')
         : (isMarathi ? 'दुपारी 02:00 वा.' : '02:00 PM')
@@ -83,10 +86,25 @@ const getSchoolDayState = (nowDate, dayName, timings, isMarathi) => {
       : isMarathi ? 'सकाळी 11:10 वा.' : '11:10 AM';
     return {
       phase: 'after',
+      currentPeriod: null,
       nextOpen: `${nextDayLabel} • ${nextTime}`
     };
   }
-  return { phase: 'live', nextOpen: null };
+
+  // Exact matching against today's schedule (works for Mon-Fri and Saturday)
+  let currentPeriod = timings[0]?.period || 1;
+  for (let i = 0; i < timings.length; i += 1) {
+    const slot = timings[i];
+    const startMin = toMinutes24(slot.startTime);
+    const endMin = toMinutes24(slot.endTime);
+    if (startMin !== null && endMin !== null) {
+      if (nowMin >= startMin && (i === timings.length - 1 ? nowMin <= endMin : nowMin < endMin)) {
+        currentPeriod = slot.period;
+        break;
+      }
+    }
+  }
+  return { phase: 'live', currentPeriod, nextOpen: null };
 };
 
 const getStatusStyle = (status) => {
@@ -94,7 +112,7 @@ const getStatusStyle = (status) => {
   if (s === 'substituted' || s === 'substitute') {
     return { bar: '#7c3aed', bg: '#f5f3ff', text: '#6d28d9', mr: 'बदली तास', en: 'Substituted' };
   }
-  if (s === 'unassigned' || s === 'absent' || s === 'vacant') {
+  if (s === 'unassigned' || s === 'absent' || s === 'vacant' || s === 'pending') {
     return { bar: '#e11d48', bg: colors.dangerLight, text: colors.danger, mr: 'बदली बाकी', en: 'Vacant' };
   }
   if (s === 'holiday') {
@@ -111,12 +129,27 @@ export default function PrincipalLiveScreen() {
   const todayStr = formatLocalDateStr();
   const todayDayName = getTodayDayName();
   const timings = getPeriodTimingsForDay(todayDayName);
+  const recessInfo = useMemo(() => getRecessInfo(todayDayName, isMarathi), [todayDayName, isMarathi]);
+  const recessAfterPeriod = todayDayName === 'Saturday' ? 3 : 4;
+  const recessEndMin = todayDayName === 'Saturday' ? 10 * 60 + 5 : 14 * 60 + 0;
 
   const [now, setNow] = useState(() => new Date());
-  const [selectedPeriod, setSelectedPeriod] = useState(null); // null = auto live period from server
+  const [selectedPeriod, setSelectedPeriod] = useState(null); // null = auto live, 'recess' = recess slot, number = period
   const [liveData, setLiveData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const dayState = useMemo(
+    () => getSchoolDayState(now, todayDayName, timings, isMarathi),
+    [now, todayDayName, timings, isMarathi]
+  );
+  const currentLocalPeriod = dayState.phase === 'live' ? dayState.currentPeriod : null;
+  const isRecessSelected = selectedPeriod === 'recess';
+  const targetPeriod = isRecessSelected ? null : (selectedPeriod !== null ? selectedPeriod : currentLocalPeriod);
+  const isRecessCompleted = useMemo(() => {
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    return nowMin >= recessEndMin;
+  }, [now, recessEndMin]);
 
   // Live clock ticking every second
   useEffect(() => {
@@ -124,10 +157,16 @@ export default function PrincipalLiveScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  const fetchLive = useCallback(async () => {
+  const fetchLive = useCallback(async (overridePeriod) => {
+    if (overridePeriod === 'recess' || (overridePeriod === undefined && isRecessSelected)) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    const periodToLoad = overridePeriod !== undefined ? overridePeriod : targetPeriod;
     try {
-      const qs = selectedPeriod
-        ? `date=${todayStr}&periodNumber=${selectedPeriod}`
+      const qs = periodToLoad
+        ? `date=${todayStr}&periodNumber=${periodToLoad}`
         : `date=${todayStr}`;
       const res = await api.get(`/timetable/live?${qs}`);
       if (res.data?.success) {
@@ -139,7 +178,7 @@ export default function PrincipalLiveScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [todayStr, selectedPeriod]);
+  }, [todayStr, targetPeriod, isRecessSelected]);
 
   useEffect(() => {
     setLoading(true);
@@ -147,16 +186,21 @@ export default function PrincipalLiveScreen() {
   }, [fetchLive]);
 
   const classes = useMemo(() => liveData?.classes || [], [liveData]);
-  const activePeriodNum = liveData?.activePeriod || selectedPeriod || 0;
-  const activePeriodInfo = liveData?.periodInfo;
-  const dayState = useMemo(
-    () => getSchoolDayState(now, todayDayName, timings, isMarathi),
-    [now, todayDayName, timings, isMarathi]
+  const activePeriodNum = targetPeriod || liveData?.activePeriod || 0;
+  const activePeriodInfo = useMemo(
+    () => timings.find((p) => p.period === activePeriodNum) || liveData?.periodInfo,
+    [timings, activePeriodNum, liveData]
   );
   const isAutoMode = selectedPeriod === null;
   const isSchoolOver = isAutoMode && dayState.phase === 'after';
   const isRecessNow = isAutoMode && dayState.phase === 'recess';
   const isBeforeSchool = isAutoMode && dayState.phase === 'before';
+  const isPeriodCompleted = useMemo(() => {
+    if (liveData?.isHoliday || !activePeriodInfo?.endTime) return false;
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const endMin = toMinutes24(activePeriodInfo.endTime);
+    return endMin !== null && nowMin >= endMin;
+  }, [liveData?.isHoliday, activePeriodInfo, now]);
 
   const counts = useMemo(() => {
     let active = 0;
@@ -165,13 +209,43 @@ export default function PrincipalLiveScreen() {
     classes.forEach((c) => {
       const s = String(c.status || '').toLowerCase();
       if (s === 'substituted' || s === 'substitute') substituted += 1;
-      else if (s === 'unassigned' || s === 'absent' || s === 'vacant') vacant += 1;
+      else if (s === 'unassigned' || s === 'absent' || s === 'vacant' || s === 'pending') vacant += 1;
       else if (s !== 'free' && s !== 'holiday') active += 1;
     });
     return { active, substituted, vacant };
   }, [classes]);
 
   const timeString = formatClockLocalized(now, isMarathi);
+
+  const isLiveNow = dayState.phase === 'live';
+  const isHolidayNow = dayState.phase === 'holiday' || !!liveData?.isHoliday;
+  const isAfterNow = dayState.phase === 'after';
+  const isRecessTime = dayState.phase === 'recess';
+  const isBeforeNow = dayState.phase === 'before';
+  const heroBadgeLabel = isHolidayNow
+    ? t('साप्ताहिक सुट्टी', 'HOLIDAY')
+    : isAfterNow
+      ? t('शाळा सुटली', 'SCHOOL OVER')
+      : isRecessTime
+        ? t('मधली सुट्टी', 'RECESS BREAK')
+        : isBeforeNow
+          ? t('लवकरच सुरू', 'STARTS SOON')
+          : t('लाइव्ह शाळा', 'LIVE SCHOOL');
+  const heroPeriodText = liveData?.isHoliday
+    ? t('आज रविवार साप्ताहिक सुट्टी', 'Sunday Weekly Holiday')
+    : isRecessSelected
+      ? `${recessInfo.title} • ${recessInfo.time}${isRecessCompleted ? ` • ${t('पूर्ण', 'Completed')}` : ''}`
+      : !isAutoMode && activePeriodInfo
+        ? `${t('तास', 'Period')} ${activePeriodNum} (${activePeriodInfo.startTime} - ${activePeriodInfo.endTime})${isPeriodCompleted ? ` • ${t('पूर्ण', 'Completed')}` : ''}`
+      : isAfterNow
+        ? `${t('पुढील शाळा:', 'Next opens:')} ${dayState.nextOpen}`
+        : isRecessTime
+          ? `${t('पुढील तास सुरू:', 'Next bell at')} ${dayState.nextOpen}`
+          : isBeforeNow
+            ? `${t('शाळा सुरू:', 'Starts at')} ${dayState.nextOpen}`
+            : activePeriodInfo
+              ? `${t('तास', 'Period')} ${activePeriodNum} (${activePeriodInfo.startTime} - ${activePeriodInfo.endTime})`
+              : t('सध्याची वेळ तपासत आहे...', 'Checking active bell...');
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -199,11 +273,11 @@ export default function PrincipalLiveScreen() {
             <View
               style={[
                 styles.liveBadge,
-                (isSchoolOver || isBeforeSchool) && {
+                !isLiveNow && {
                   backgroundColor: 'rgba(148,163,184,0.22)',
                   borderColor: 'rgba(203,213,225,0.35)'
                 },
-                isRecessNow && {
+                isRecessTime && {
                   backgroundColor: 'rgba(245,158,11,0.22)',
                   borderColor: 'rgba(252,211,77,0.45)'
                 }
@@ -212,20 +286,12 @@ export default function PrincipalLiveScreen() {
               <View
                 style={[
                   styles.liveDot,
-                  isSchoolOver && { backgroundColor: '#94a3b8' },
-                  isRecessNow && { backgroundColor: '#fbbf24' },
-                  isBeforeSchool && { backgroundColor: '#a5b4fc' }
+                  (isAfterNow || isHolidayNow) && { backgroundColor: '#94a3b8' },
+                  isRecessTime && { backgroundColor: '#fbbf24' },
+                  isBeforeNow && { backgroundColor: '#a5b4fc' }
                 ]}
               />
-              <Text style={styles.liveTxt}>
-                {isSchoolOver
-                  ? t('शाळा सुटली', 'SCHOOL OVER')
-                  : isRecessNow
-                    ? t('मधली सुट्टी', 'RECESS BREAK')
-                    : isBeforeSchool
-                      ? t('लवकरच सुरू', 'STARTS SOON')
-                      : t('लाइव्ह शाळा', 'LIVE SCHOOL')}
-              </Text>
+              <Text style={styles.liveTxt}>{heroBadgeLabel}</Text>
             </View>
             <Text style={styles.dateTxt}>
               {isMarathi ? DAY_NAMES_MARATHI[todayDayName] || todayDayName : todayDayName} • {todayStr}
@@ -235,22 +301,10 @@ export default function PrincipalLiveScreen() {
           <View style={styles.clockRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.clockTxt}>{timeString}</Text>
-              <Text style={styles.activePeriodLbl}>
-                {liveData?.isHoliday
-                  ? t('आज रविवार साप्ताहिक सुट्टी', 'Sunday Weekly Holiday')
-                  : isSchoolOver
-                    ? `${t('पुढील शाळा:', 'Next opens:')} ${dayState.nextOpen}`
-                    : isRecessNow
-                      ? `${t('पुढील तास सुरू:', 'Next bell at')} ${dayState.nextOpen}`
-                      : isBeforeSchool
-                        ? `${t('शाळा सुरू:', 'Starts at')} ${dayState.nextOpen}`
-                        : activePeriodInfo
-                          ? `${t('तास', 'Period')} ${activePeriodNum} (${activePeriodInfo.startTime} - ${activePeriodInfo.endTime})`
-                          : t('सध्याची वेळ तपासत आहे...', 'Checking active bell...')}
-              </Text>
+              <Text style={styles.activePeriodLbl}>{heroPeriodText}</Text>
             </View>
             <View style={styles.radioWrap}>
-              <Radio size={26} color="#34d399" />
+              <Radio size={26} color={isLiveNow ? '#34d399' : '#94a3b8'} />
             </View>
           </View>
 
@@ -281,7 +335,14 @@ export default function PrincipalLiveScreen() {
           contentContainerStyle={styles.chipsRow}
         >
           <Pressable
-            onPress={() => setSelectedPeriod(null)}
+            onPress={() => {
+              const freshNow = new Date();
+              setNow(freshNow);
+              setSelectedPeriod(null);
+              const freshState = getSchoolDayState(freshNow, todayDayName, timings, isMarathi);
+              setLoading(true);
+              fetchLive(freshState.phase === 'live' ? freshState.currentPeriod : null);
+            }}
             style={[styles.chip, selectedPeriod === null && styles.chipActiveLive]}
           >
             <Clock size={12} color={selectedPeriod === null ? colors.white : '#059669'} />
@@ -291,17 +352,35 @@ export default function PrincipalLiveScreen() {
           </Pressable>
 
           {timings.map((slot) => {
-            const active = selectedPeriod === slot.period || (selectedPeriod === null && activePeriodNum === slot.period);
+            const active = selectedPeriod === slot.period || (selectedPeriod === null && activePeriodNum === slot.period && isLiveNow);
+            const showRecessAfter = slot.period === recessAfterPeriod;
+            const recessActive = isRecessSelected || (selectedPeriod === null && isRecessTime);
             return (
-              <Pressable
-                key={slot.period}
-                onPress={() => setSelectedPeriod(slot.period)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipTxt, active && { color: colors.white }]}>
-                  {isMarathi ? `तास ${slot.period}` : `P${slot.period}`}
-                </Text>
-              </Pressable>
+              <React.Fragment key={slot.period}>
+                <Pressable
+                  onPress={() => setSelectedPeriod(slot.period)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipTxt, active && { color: colors.white }]}>
+                    {isMarathi ? `तास ${slot.period}` : `P${slot.period}`}
+                  </Text>
+                </Pressable>
+                {showRecessAfter ? (
+                  <Pressable
+                    onPress={() => setSelectedPeriod('recess')}
+                    style={[
+                      styles.chip,
+                      styles.chipRecess,
+                      recessActive && styles.chipRecessActive
+                    ]}
+                  >
+                    <Utensils size={12} color={recessActive ? colors.white : '#b45309'} />
+                    <Text style={[styles.chipTxt, { color: recessActive ? colors.white : '#92400e' }]}>
+                      {t('मधली सुट्टी', 'Recess')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </React.Fragment>
             );
           })}
         </ScrollView>
@@ -341,16 +420,24 @@ export default function PrincipalLiveScreen() {
               )}
             </Text>
           </View>
-        ) : isRecessNow ? (
-          <View style={[styles.statusBannerCard, { borderColor: '#fde68a', backgroundColor: '#fffbeb' }]}>
+        ) : (isRecessNow || isRecessSelected) ? (
+          <View style={[styles.statusBannerCard, { borderColor: '#fcd34d', backgroundColor: '#fffbeb' }]}>
             <View style={[styles.statusIconBox, { backgroundColor: '#fef3c7' }]}>
               <Utensils size={30} color="#b45309" />
             </View>
             <Text style={[styles.statusBannerTitle, { color: '#92400e' }]}>
-              {t('सध्या मधली सुट्टी चालू आहे', 'Currently Lunch / Recess Break')}
+              {recessInfo.title}
             </Text>
-            <Text style={[styles.statusBannerSub, { color: '#b45309' }]}>
-              {t(`पुढील तास सुरू होईल: ${dayState.nextOpen}`, `Next period starts at ${dayState.nextOpen}`)}
+            <View style={[styles.nextOpenPill, { backgroundColor: '#fef3c7', borderColor: '#fcd34d' }]}>
+              <Clock size={14} color="#b45309" />
+              <Text style={[styles.nextOpenTxt, { color: '#92400e' }]}>{recessInfo.time}</Text>
+            </View>
+            <Text style={[styles.statusBannerSub, { color: '#b45309', marginTop: 10 }]}>
+              {isRecessTime
+                ? t(`सध्या मधली सुट्टी चालू आहे • पुढील तास: ${dayState.nextOpen}`, `Ongoing break • Next period starts at ${dayState.nextOpen}`)
+                : isRecessCompleted
+                  ? t('आजची मधली सुट्टी पूर्ण झाली आहे.', 'Today’s recess break is completed.')
+                  : t('आजच्या मधल्या सुट्टीची वेळ.', 'Scheduled recess break time for today.')}
             </Text>
           </View>
         ) : isBeforeSchool ? (
@@ -374,7 +461,11 @@ export default function PrincipalLiveScreen() {
             {classes.map((item, idx) => {
               const cls = item.class || item.classId;
               const clsName = isMarathi ? formatClassLabel(cls, true) : String(formatClassName(cls)).split(' ')[0] || 'C';
-              const meta = getStatusStyle(item.status);
+              const rawMeta = getStatusStyle(item.status);
+              const isFreeOrHoliday = ['free', 'holiday'].includes(String(item.status || '').toLowerCase());
+              const meta = isPeriodCompleted && !isFreeOrHoliday
+                ? { bar: '#64748b', bg: '#f1f5f9', text: '#475569', mr: 'पूर्ण', en: 'Completed' }
+                : rawMeta;
               const subjectName = getSubjectDisplay(item.subject, isMarathi, t('मोकळा तास', 'Free'));
               const teacherShort =
                 item.activeTeacher?.shortName ||
@@ -413,7 +504,7 @@ export default function PrincipalLiveScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f8fafc' },
+  safe: { flex: 1, backgroundColor: '#F1F5F9' },
   container: { padding: 14, paddingBottom: 32 },
   hero: {
     borderRadius: 20,
@@ -482,6 +573,8 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipActiveLive: { backgroundColor: '#059669', borderColor: '#059669' },
+  chipRecess: { backgroundColor: '#fffbeb', borderColor: '#fcd34d' },
+  chipRecessActive: { backgroundColor: '#d97706', borderColor: '#d97706' },
   chipTxt: { fontSize: 12, fontWeight: '800', color: colors.slate700 },
   emptyCard: {
     backgroundColor: colors.white,
