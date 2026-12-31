@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { PwaInstallBanner } from './components/common/PwaInstallBanner';
 
 // Layouts
 import { PrincipalLayout } from './layouts/PrincipalLayout';
@@ -54,6 +55,7 @@ export function App() {
         <AuthProvider>
           <LanguageProvider>
             <Router>
+            <PwaInstallBanner />
             <Routes>
               {/* Public route */}
               <Route path="/login" element={<LoginPage />} />

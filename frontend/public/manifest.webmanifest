@@ -1,0 +1,26 @@
+{
+  "name": "VNRAJAPUR — विद्यामंदिर राजापूर",
+  "short_name": "VNRAJAPUR",
+  "description": "माध्यमिक व उच्च माध्यमिक विद्यामंदिर, राजापूर — वेळापत्रक, उपस्थिती, बदली तास आणि टाचण वही पोर्टल",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e1b4b",
+  "lang": "mr",
+  "icons": [
+    {
+      "src": "/school-logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/school-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
