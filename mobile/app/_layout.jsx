@@ -67,6 +67,7 @@ export default function RootLayout() {
             <Stack.Screen name="notifications" />
             <Stack.Screen name="teachers" />
             <Stack.Screen name="manage-timetable" />
+            <Stack.Screen name="period-timings" />
             <Stack.Screen name="manage-classes" />
             <Stack.Screen name="manage-subjects" />
             <Stack.Screen name="teacher-timetable" />

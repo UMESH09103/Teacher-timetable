@@ -28,6 +28,7 @@ import { ScreenHeader } from '../src/components/ScreenHeader';
 import { DatePickerModal } from '../src/components/DatePickerModal';
 import { useAuth } from '../src/context/AuthContext';
 import { useLanguage } from '../src/context/LanguageContext';
+import { useIsClassTeacher } from '../src/hooks/useIsClassTeacher';
 import { shareOnWhatsApp } from '../src/utils/shareUtils';
 import { formatLocalDateStr, DAY_NAMES_MARATHI } from '../src/constants';
 import { colors } from '../src/theme/colors';
@@ -50,6 +51,7 @@ const getDayLabel = (dateStr, isMarathi) => {
 export default function MarkAttendanceScreen() {
   const { isPrincipal } = useAuth();
   const { t, isMarathi } = useLanguage();
+  const { isClassTeacher, loading: ctLoading } = useIsClassTeacher();
   const todayStr = formatLocalDateStr();
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
@@ -237,8 +239,21 @@ export default function MarkAttendanceScreen() {
           ) : null}
         </View>
 
-        {loading ? (
+        {loading || (!isPrincipal && ctLoading) ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+        ) : !isPrincipal && !isClassTeacher ? (
+          <View style={[styles.teacherCard, { alignItems: 'center', paddingVertical: 34 }]}>
+            <Users size={38} color={colors.slate400} />
+            <Text style={{ fontSize: 16, fontWeight: '900', color: colors.slate900, marginTop: 10, textAlign: 'center' }}>
+              {t('फक्त वर्गशिक्षकांसाठी', 'Class Teachers Only')}
+            </Text>
+            <Text style={{ fontSize: 12.5, color: colors.slate500, marginTop: 6, textAlign: 'center', lineHeight: 19 }}>
+              {t(
+                'दैनंदिन विद्यार्थी उपस्थिती भरण्याचा अधिकार फक्त संबंधित वर्गाच्या वर्गशिक्षकांनाच आहे.',
+                'Only teachers assigned as a Class Teacher can mark daily student attendance.'
+              )}
+            </Text>
+          </View>
         ) : isPrincipal ? (
           <>
             {/* Executive Summary Card */}

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { useLanguage } from '../../src/context/LanguageContext';
+import { useIsClassTeacher } from '../../src/hooks/useIsClassTeacher';
 import { ConfirmModal } from '../../src/components/ConfirmModal';
 import {
   getTodayDayName,
@@ -51,6 +52,7 @@ const formatClassName = (clsObj) => {
 export default function TeacherHomeScreen() {
   const { user, logout } = useAuth();
   const { t, isMarathi } = useLanguage();
+  const { isClassTeacher } = useIsClassTeacher();
   const router = useRouter();
 
   const [schedule, setSchedule] = useState([]);
@@ -98,14 +100,18 @@ export default function TeacherHomeScreen() {
   const getTiming = (pNum) => timings.find((p) => p.period === pNum);
 
   const primaryTools = [
-    {
-      icon: UserCheck,
-      label: t('हजेरी नोंदवा', 'Mark Attendance'),
-      desc: t('आजचे उपस्थित विद्यार्थी', 'Today’s present count'),
-      route: '/mark-attendance',
-      bg: '#ecfdf5',
-      color: '#059669'
-    },
+    ...(isClassTeacher
+      ? [
+          {
+            icon: UserCheck,
+            label: t('हजेरी नोंदवा', 'Mark Attendance'),
+            desc: t('आजचे उपस्थित विद्यार्थी', 'Today’s present count'),
+            route: '/mark-attendance',
+            bg: '#ecfdf5',
+            color: '#059669'
+          }
+        ]
+      : []),
     {
       icon: BookMarked,
       label: t('टाचण वही', 'Lesson Diary'),

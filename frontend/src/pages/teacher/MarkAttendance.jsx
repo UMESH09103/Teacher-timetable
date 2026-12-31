@@ -54,12 +54,13 @@ export const MarkAttendance = () => {
       .then((res) => {
         if (cancelled || !res.data.success) return;
         const all = sortClassesAsc(res.data.data);
-        setClasses(all);
-        const myClass = all.find(
-          (c) => c.classTeacher?._id === teacherId || c.classTeacher === teacherId
-        );
-        if (myClass) setSelectedClassId(myClass._id);
-        else if (all.length > 0) setSelectedClassId(all[0]._id);
+        const myClasses = all.filter((c) => {
+          const ctId = typeof c.classTeacher === 'object' ? c.classTeacher?._id : c.classTeacher;
+          return ctId && String(ctId) === String(teacherId);
+        });
+        setClasses(myClasses);
+        if (myClasses.length > 0) setSelectedClassId(myClasses[0]._id);
+        else setSelectedClassId('');
       })
       .catch(() => {
         if (!cancelled) error(t('वर्ग यादी लोड करण्यात अयशस्वी', 'Failed to load class list'));
@@ -171,6 +172,25 @@ export const MarkAttendance = () => {
       setIsSubmitting(false);
     }
   };
+
+  if (!isLoading && classes.length === 0) {
+    return (
+      <div className="max-w-lg mx-auto my-12 p-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3 shadow-sm">
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+          <UserCheck className="w-7 h-7 text-slate-400" />
+        </div>
+        <h2 className="text-lg font-black text-slate-900 dark:text-white">
+          {t('फक्त वर्गशिक्षकांसाठी', 'Class Teachers Only')}
+        </h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {t(
+            'दैनंदिन विद्यार्थी उपस्थिती भरण्याचा अधिकार फक्त संबंधित वर्गाच्या वर्गशिक्षकांनाच आहे.',
+            'Only teachers assigned as a Class Teacher can mark daily student attendance.'
+          )}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in">

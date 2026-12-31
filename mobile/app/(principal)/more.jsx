@@ -27,7 +27,8 @@ import {
   Users,
   Calendar,
   School,
-  BookOpen
+  BookOpen,
+  Clock
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { useLanguage } from '../../src/context/LanguageContext';
@@ -119,6 +120,14 @@ export default function PrincipalMoreScreen() {
           route: '/manage-timetable',
           bg: '#f0f9ff',
           color: '#0284c7'
+        },
+        {
+          icon: Clock,
+          title: t('तासिका वेळा सेटिंग्ज', 'Period Timings'),
+          desc: t('वारानुसार तासिकांची वेळ व संख्या बदला', 'Customize period times per day'),
+          route: '/period-timings',
+          bg: '#fffbeb',
+          color: '#d97706'
         },
         {
           icon: Calendar,

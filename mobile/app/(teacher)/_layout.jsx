@@ -3,10 +3,12 @@ import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
 import { Home, Calendar, UserCheck, Repeat, LayoutGrid } from 'lucide-react-native';
 import { useLanguage } from '../../src/context/LanguageContext';
+import { useIsClassTeacher } from '../../src/hooks/useIsClassTeacher';
 import { colors } from '../../src/theme/colors';
 
 export default function TeacherTabsLayout() {
   const { t } = useLanguage();
+  const { isClassTeacher } = useIsClassTeacher();
 
   return (
     <Tabs
@@ -50,6 +52,7 @@ export default function TeacherTabsLayout() {
       <Tabs.Screen
         name="attendance"
         options={{
+          href: isClassTeacher ? undefined : null,
           title: t('उपस्थिती', 'Strength'),
           tabBarIcon: ({ color, size }) => <UserCheck size={size - 2} color={color} strokeWidth={2.3} />
         }}

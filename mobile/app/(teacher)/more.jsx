@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../src/context/AuthContext';
 import { useLanguage } from '../../src/context/LanguageContext';
+import { useIsClassTeacher } from '../../src/hooks/useIsClassTeacher';
 import { ConfirmModal } from '../../src/components/ConfirmModal';
 import { colors } from '../../src/theme/colors';
 import api from '../../src/services/api';
@@ -33,6 +34,7 @@ import api from '../../src/services/api';
 export default function TeacherMoreScreen() {
   const { user, logout } = useAuth();
   const { isMarathi, toggleLanguage, t } = useLanguage();
+  const { isClassTeacher } = useIsClassTeacher();
   const router = useRouter();
 
   const [unreadAlerts, setUnreadAlerts] = useState(0);
@@ -67,27 +69,31 @@ export default function TeacherMoreScreen() {
   };
 
   const groups = [
-    {
-      title: t('उपस्थिती व पटसंख्या', 'Attendance & Strength'),
-      items: [
-        {
-          icon: UserCheck,
-          title: t('दैनिक उपस्थिती नोंदवा', 'Mark Attendance'),
-          desc: t('आजचे उपस्थित मुले व मुली नोंदवा', 'Submit daily boys & girls present count'),
-          route: '/mark-attendance',
-          bg: '#ecfdf5',
-          color: '#059669'
-        },
-        {
-          icon: Layers,
-          title: t('प्रवर्गनिहाय पटसंख्या', 'Category Strength'),
-          desc: t('अ.जा., अ.ज., वि.जा./भ.ज., वि.मा.प्र., इ.मा.व., खुला नोंद', 'Edit class social category counts'),
-          route: '/category-strength',
-          bg: '#eef2ff',
-          color: '#4f46e5'
-        }
-      ]
-    },
+    ...(isClassTeacher
+      ? [
+          {
+            title: t('उपस्थिती व पटसंख्या', 'Attendance & Strength'),
+            items: [
+              {
+                icon: UserCheck,
+                title: t('दैनिक उपस्थिती नोंदवा', 'Mark Attendance'),
+                desc: t('आजचे उपस्थित मुले व मुली नोंदवा', 'Submit daily boys & girls present count'),
+                route: '/mark-attendance',
+                bg: '#ecfdf5',
+                color: '#059669'
+              },
+              {
+                icon: Layers,
+                title: t('प्रवर्गनिहाय पटसंख्या', 'Category Strength'),
+                desc: t('अ.जा., अ.ज., वि.जा./भ.ज., वि.मा.प्र., इ.मा.व., खुला नोंद', 'Edit class social category counts'),
+                route: '/category-strength',
+                bg: '#eef2ff',
+                color: '#4f46e5'
+              }
+            ]
+          }
+        ]
+      : []),
     {
       title: t('माझे शालेय कामकाज', 'Daily Teaching Work'),
       items: [

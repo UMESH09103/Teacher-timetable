@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useIsClassTeacher } from '../../hooks/useIsClassTeacher';
 import { UserAvatar } from '../common/UserAvatar';
 import {
   LayoutDashboard,
@@ -38,6 +39,7 @@ const APK_DOWNLOAD_URL =
 export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen }) => {
   const { user, isPrincipal, logout } = useAuth();
   const { isMarathi, t } = useLanguage();
+  const { isClassTeacher } = useIsClassTeacher();
   const location = useLocation();
 
   const [menuSearch, setMenuSearch] = useState('');
@@ -161,27 +163,31 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
           { name: isMarathi ? 'रजा अर्ज' : 'Leave Requests', path: '/teacher/leaves', icon: CalendarOff }
         ]
       },
-      {
-        group: isMarathi ? 'विद्यार्थी उपस्थिती' : 'Attendance & Strength',
-        items: [
-          {
-            name: isMarathi ? 'उपस्थिती व्यवस्थापन' : 'Class Attendance',
-            icon: UserCheck,
-            isSubmenu: true,
-            isOpen: teacherAttendanceMenuOpen,
-            toggle: () => toggleMenu('teacherAttendance', teacherAttendanceMenuOpen),
-            subItems: [
-              {
-                name: isMarathi ? 'उपस्थिती नोंदवा' : 'Mark Attendance',
-                path: '/teacher/attendance/mark',
-                badge: isMarathi ? 'दैनंदिन' : 'Daily'
-              },
-              { name: isMarathi ? 'उपस्थिती इतिहास' : 'Attendance History', path: '/teacher/attendance/history' },
-              { name: isMarathi ? 'प्रवर्गनिहाय पटसंख्या' : 'Category Strength', path: '/teacher/category-strength' }
-            ]
-          }
-        ]
-      },
+      ...(isClassTeacher
+        ? [
+            {
+              group: isMarathi ? 'विद्यार्थी उपस्थिती' : 'Attendance & Strength',
+              items: [
+                {
+                  name: isMarathi ? 'उपस्थिती व्यवस्थापन' : 'Class Attendance',
+                  icon: UserCheck,
+                  isSubmenu: true,
+                  isOpen: teacherAttendanceMenuOpen,
+                  toggle: () => toggleMenu('teacherAttendance', teacherAttendanceMenuOpen),
+                  subItems: [
+                    {
+                      name: isMarathi ? 'उपस्थिती नोंदवा' : 'Mark Attendance',
+                      path: '/teacher/attendance/mark',
+                      badge: isMarathi ? 'दैनंदिन' : 'Daily'
+                    },
+                    { name: isMarathi ? 'उपस्थिती इतिहास' : 'Attendance History', path: '/teacher/attendance/history' },
+                    { name: isMarathi ? 'प्रवर्गनिहाय पटसंख्या' : 'Category Strength', path: '/teacher/category-strength' }
+                  ]
+                }
+              ]
+            }
+          ]
+        : []),
       {
         group: isMarathi ? 'संवाद व खाते' : 'Updates & Account',
         items: [
@@ -192,7 +198,7 @@ export const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobile
         ]
       }
     ],
-    [isMarathi, teacherAttendanceMenuOpen]
+    [isMarathi, teacherAttendanceMenuOpen, isClassTeacher]
   );
 
   const rawSections = isPrincipal ? principalSections : teacherSections;
